@@ -13,16 +13,16 @@ Claude Code（デスクトップアプリのCodeタブ／ターミナル）の�
 ターミナルの Claude Code で:
 
 ```
-/plugin install session-monitor --marketplace OWNER/session-monitor
+/plugin install session-monitor --marketplace Salvador0321/session-monitor
 ```
 
 または
 
 ```
-claude plugin install session-monitor --marketplace OWNER/session-monitor
+claude plugin install session-monitor --marketplace Salvador0321/session-monitor
 ```
 
-デスクトップアプリでは、入力欄の横の + → プラグイン → マーケットプレイスを追加 で `OWNER/session-monitor` を入れ、プラグインを追加します。
+デスクトップアプリでは、入力欄の横の + → プラグイン → マーケットプレイスを追加 で `Salvador0321/session-monitor` を入れ、プラグインを追加します。
 
 非公開リポジトリの場合、インストールするPCに github.com へのgit認証（SSHキー、または `gh auth login` のあと `gh auth setup-git`）が必要です。
 
