@@ -219,8 +219,9 @@ test('the office: Claude and agents in their rooms, walking when they move', asy
   engine(on, { mcpWorks: true })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('作業部屋')) ?? ''
-  expect(svg).toContain('作業部屋')
+  const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('問題対応中')) ?? ''
+  expect(svg).toContain('休憩中')
+  expect(svg).toContain('問題対応中')
   expect(svg).toContain('>Claude<')
   expect(svg).toContain('>Explo…<')
   expect(svg).not.toContain('from="')
@@ -229,7 +230,7 @@ test('the office: Claude and agents in their rooms, walking when they move', asy
   // The main session takes a turn: Claude walks from the waiting room to work.
   await $.prompt.submit({ text: 'go' } as never)
   const ui2 = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const svg2 = (await ui2.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('作業部屋')) ?? ''
+  const svg2 = (await ui2.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('問題対応中')) ?? ''
   expect(svg2).toContain('from="')
   await ui2.unmount()
 

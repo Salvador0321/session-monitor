@@ -16,7 +16,7 @@ const PLAN_ALERTS = [80, 90]
 const CONTEXT_ALERT = 85
 
 const snap = atom({ plugin: 'session-monitor', key: 'snap' } as const, null, {
-  shape: 'snap-5',
+  shape: 'snap-6',
 })
 
 const detailOpen = atom({ plugin: 'session-monitor', key: 'detailOpen' } as const, false)
@@ -35,6 +35,8 @@ let ctxHistory: number[] = []
 let contextAlerted = false
 // Whether the main session is mid-turn, and where each figure last stood.
 let mainBusy = false
+// The main session's last turn ended in an API error or a refusal.
+let mainTrouble = false
 let officePrev = new Map<string, { x: number; y: number }>()
 const officeMoves = new Map<string, Move>()
 
@@ -238,12 +240,12 @@ async function refresh($: EngineInterface, withMcp: boolean): Promise<Snapshot> 
     s.agentsNote = `エージェント一覧を取得できません: ${errText(err)}`
   }
   const people = [
-    { id: 'main', name: 'Claude', status: mainBusy ? 'running' : 'idle', isMain: true },
+    { id: 'main', name: 'Claude', status: mainBusy ? 'running' : mainTrouble ? 'failed' : 'idle', isMain: true },
     ...[...s.agents].reverse().map(a => ({ id: a.id, name: a.name, status: a.status })),
   ]
   s.office = layoutOffice(people, officePrev, officeMoves, s.updatedAt)
   officePrev = new Map(s.office.map(m => [m.id, { x: m.x, y: m.y }]))
-  s.officeCounts = { work: 0, wait: 0, done: 0 }
+  s.officeCounts = { work: 0, rest: 0, trouble: 0 }
   for (const p of people) s.officeCounts[roomOf(p.status)] += 1
   await update($, snap, () => s)
   if (withMcp) {
@@ -366,6 +368,7 @@ export const register: Register = on => {
     const usd = (await $.session.usage().catch(() => undefined))?.cost?.usd ?? s?.usd ?? 0
     turnBase = { usd, fiveHour: fiveHourOf(s) }
     mainBusy = true
+    mainTrouble = false
     void refresh($, false).catch(() => undefined)
     return next(e)
   })
@@ -373,6 +376,7 @@ export const register: Register = on => {
   on('turn.complete', async ($, e, next) => {
     const r = await next(e)
     mainBusy = false
+    mainTrouble = e.reason === 'error' || e.reason === 'refusal'
     const now = await $.clock.now()
     const u = e.usage
     if (u) {
@@ -574,7 +578,7 @@ export const register: Register = on => {
             {Svg && s.office && s.officeCounts ? (
               <Svg
                 source={officeSvg(s.office, s.officeCounts)}
-                alt={`作業部屋 ${s.officeCounts.work}人、待合室 ${s.officeCounts.wait}人、おわり ${s.officeCounts.done}人`}
+                alt={`作業中 ${s.officeCounts.work}匹、休憩中 ${s.officeCounts.rest}匹、問題対応中 ${s.officeCounts.trouble}匹`}
               />
             ) : null}
             {(Svg ? [] : s.agents.slice(0, 8)).map(a => (
