@@ -1,4 +1,4 @@
-// The office: Claude and its agents as line figures in three rooms, walking
+// The office: Claude and its agents as pixel dachshunds in three rooms, walking
 // from one to the next as their state changes.
 import type { OfficeMember } from '../types'
 
@@ -10,7 +10,7 @@ const ROOMS: { id: Room; label: string; x: number }[] = [
   { id: 'done', label: 'おわり', x: 244 },
 ]
 const ROOM_W = 112
-const COLS = 3
+const COLS = 2
 const ROWS = 2
 const PER_ROOM = COLS * ROWS
 
@@ -36,7 +36,7 @@ function slot(room: Room, i: number): { x: number; y: number } {
   const r = ROOMS.find(one => one.id === room)!
   const col = i % COLS
   const row = Math.floor(i / COLS) % ROWS
-  return { x: r.x + 20 + col * 36, y: 52 + row * 46 }
+  return { x: r.x + 30 + col * 52, y: 58 + row * 54 }
 }
 
 type Who = { id: string; name: string; status: string; isMain?: boolean }
@@ -90,35 +90,105 @@ function short(name: string): string {
   return chars.length > 6 ? `${chars.slice(0, 5).join('')}…` : name
 }
 
+// The dog: a long-haired chocolate dachshund in pixels, facing right, 24x13.
+const DOG_PAL: Record<string, string> = {
+  D: '#4a2b1f',
+  B: '#7b4a32',
+  L: '#a8754f',
+  T: '#c9935f',
+  E: '#8fa9cf',
+  K: '#241612',
+  N: '#2e2222',
+  P: '#e3758c',
+}
+const DOG_BODY = [
+  '................BBBB....',
+  '...............BBBBBB...',
+  '...............BBTBBBB..',
+  'LL.............BBBEKBBB.',
+  'LLL...........DBBBBBBBBN',
+  '.LLBBBBBBBBBBBDDBBBBBTT.',
+  '..BBBBLLBBBBCCDDBLB.....',
+  '..BBBBBBBLLBBBDDBL......',
+  '..LBBLLBBBBBBBDDBL......',
+  '..LBBBBBBBBLLBDDBL......',
+  '...LLBLLLBLLLLLDBL......',
+]
+const DOG_EAR_TIP = '................LL......'
+const DOG_LEGS_A = ['....BB.......BB.........', '....DD.......DD.........']
+const DOG_LEGS_B = ['...B..B.....B..B........', '...D..D.....D..D........']
+const DOG_TONGUE = [
+  [5, 21],
+  [5, 22],
+  [4, 22],
+]
+const DOG_SCALE = 1.7
+
+function pixels(rows: string[], top: number, collar: string, swap: Record<string, string> = {}): string {
+  let out = ''
+  rows.forEach((row, y) => {
+    Array.from(row).forEach((ch, x) => {
+      if (ch === '.') return
+      const c = swap[ch] ?? ch
+      const fill = c === 'C' ? collar : DOG_PAL[c]
+      out += `<rect x="${x}" y="${y + top}" width="1" height="1" fill="${fill}"/>`
+    })
+  })
+  return out
+}
+
 function figure(m: OfficeMember): string {
-  const color = m.isMain ? MAIN_HEX : STATUS_HEX[m.status] ?? GRAY
-  const faded = m.room === 'done' && !m.isMain ? ' opacity="0.55"' : ''
-  // Typing at the desk: a small bob. Waiting: dots above the head.
-  const busy =
-    m.room === 'work' && m.fx === undefined
-      ? '<animateTransform attributeName="transform" type="translate" values="0 0;0 -1.5;0 0" dur="0.7s" repeatCount="indefinite"/>'
+  const collar = m.isMain ? MAIN_HEX : STATUS_HEX[m.status] ?? GRAY
+  const walking = m.fx !== undefined && m.fy !== undefined
+  const resting = m.room === 'done' && !walking
+  const faded = resting && !m.isMain ? ' opacity="0.6"' : ''
+  // Facing the way it walks: flipped when heading left.
+  const flip = walking && m.fx! > m.x ? ' transform="translate(24 0) scale(-1 1)"' : ''
+
+  let body: string
+  if (resting) {
+    // Lying down, eyes closed.
+    body = pixels(DOG_BODY, 2, collar, { E: 'K' })
+  } else if (walking) {
+    // Two leg frames, swapped as it trots.
+    body =
+      pixels(DOG_BODY, 0, collar) +
+      pixels([DOG_EAR_TIP], 11, collar) +
+      `<g>${pixels(DOG_LEGS_A, 11, collar)}<animate attributeName="opacity" values="1;0" dur="0.3s" calcMode="discrete" repeatCount="5" fill="freeze"/></g>` +
+      `<g opacity="0">${pixels(DOG_LEGS_B, 11, collar)}<animate attributeName="opacity" values="0;1" dur="0.3s" calcMode="discrete" repeatCount="5"/></g>`
+  } else {
+    body = pixels(DOG_BODY, 0, collar) + pixels([DOG_EAR_TIP], 11, collar) + pixels(DOG_LEGS_A, 11, collar)
+  }
+  // At work: a lick now and then, as in the photo, and a small bob.
+  const lick =
+    m.room === 'work' && !walking
+      ? `<g opacity="0">${DOG_TONGUE.map(([y, x]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${DOG_PAL.P}"/>`).join('')}<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.6;0.65;0.85;0.9" dur="2.4s" repeatCount="indefinite"/></g>`
       : ''
-  const desk = m.room === 'work' ? `<path d="M-9 9h18" stroke="${GRAY}"/>` : ''
+  const bob =
+    m.room === 'work' && !walking
+      ? '<animateTransform attributeName="transform" type="translate" values="0 0;0 -0.6;0 0" dur="0.8s" repeatCount="indefinite"/>'
+      : ''
   const dots =
-    m.room === 'wait'
-      ? `<text x="7" y="-17" font-size="9" fill="${GRAY}" stroke="none">…<animate attributeName="opacity" values="0.2;1;0.2" dur="1.6s" repeatCount="indefinite"/></text>`
+    m.room === 'wait' && !walking
+      ? `<text x="13" y="-18" font-size="10" fill="${GRAY}">…<animate attributeName="opacity" values="0.2;1;0.2" dur="1.6s" repeatCount="indefinite"/></text>`
       : ''
-  const mark = m.status === 'failed' ? `<path d="M5 -20l4 4m0 -4l-4 4" stroke="#f85149"/>` : ''
-  // Walking: from the old seat to the new one, with steps on the way.
-  const walk =
-    m.fx !== undefined && m.fy !== undefined
-      ? `<animateTransform attributeName="transform" type="translate" from="${m.fx} ${m.fy}" to="${m.x} ${m.y}" dur="1.4s" fill="freeze"/>`
+  const zz =
+    resting && m.status !== 'failed'
+      ? `<text x="13" y="-8" font-size="9" fill="${GRAY}">z<animate attributeName="opacity" values="0;1;0" dur="2s" repeatCount="indefinite"/></text>`
       : ''
-  const steps =
-    m.fx !== undefined
-      ? '<animateTransform attributeName="transform" type="translate" values="0 0;0 -2;0 0" dur="0.35s" repeatCount="4"/>'
-      : ''
+  const mark = m.status === 'failed' ? `<path d="M13 -16l4 4m0 -4l-4 4" stroke="#f85149" stroke-width="1.4" fill="none"/>` : ''
+  const walk = walking
+    ? `<animateTransform attributeName="transform" type="translate" from="${m.fx} ${m.fy}" to="${m.x} ${m.y}" dur="1.5s" fill="freeze"/>`
+    : ''
+  const sprite = `<g transform="translate(${-12 * DOG_SCALE} ${-9 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges"><g${flip}><g>${bob}${body}${lick}</g></g></g>`
   return [
     `<g transform="translate(${m.x} ${m.y})"${faded}>${walk}`,
-    `<g fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${steps}${busy}`,
-    `<circle cx="0" cy="-12" r="4.5"/><path d="M0 -7.5V3M-6 -3l6 -2 6 2M0 3l-4 8M0 3l4 8"/>`,
-    `${desk}${dots}${mark}</g>`,
-    `<text x="0" y="22" font-size="8" text-anchor="middle" fill="${GRAY}">${esc(m.isMain ? 'Claude' : short(m.name))}</text>`,
+    `<ellipse cx="0" cy="${resting ? 6.5 : 7}" rx="15" ry="2" fill="#000" opacity="0.18"/>`,
+    sprite,
+    dots,
+    zz,
+    mark,
+    `<text x="0" y="19" font-size="8" text-anchor="middle" fill="${GRAY}">${esc(m.isMain ? 'Claude' : short(m.name))}</text>`,
     '</g>',
   ].join('')
 }
