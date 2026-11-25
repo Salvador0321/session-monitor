@@ -1,0 +1,11 @@
+{
+  "name": "session-monitor",
+  "owner": { "name": "session-monitor" },
+  "plugins": [
+    {
+      "name": "session-monitor",
+      "source": "./",
+      "description": "セッションの使用量・プラン全体の使用量・エージェントの状態を常時表示するペイン"
+    }
+  ]
+}

@@ -1,0 +1,217 @@
+import { expect, test } from 'claude-code/testing'
+
+const PANE = {
+  plugin: 'session-monitor',
+  component: 'Pane',
+  requestId: 'session-monitor',
+  props: {
+    title: 'セッションモニター',
+    isFocused: false,
+    bodyColumns: 48,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 40 },
+    view: {},
+  },
+} as const
+
+const NOW = Date.parse('2026-11-25T06:00:00Z')
+const text = (o: unknown) => ({ content: [{ type: 'text', text: JSON.stringify(o) }], isError: false })
+
+// The engine beneath the mod, with the desktop app's MCP answering or not.
+function engine(
+  on: any,
+  opts: { mcpWorks: boolean; shared?: unknown; rateLimits?: unknown[]; live?: { usd: number; five: number; ctx: number }; toasts?: string[] },
+) {
+  const files: Record<string, string> = {}
+  const live = opts.live ?? { usd: 2.05, five: 75, ctx: 13 }
+  on('ui.toast', (_: unknown, e: { text: string }) => {
+    opts.toasts?.push(e.text)
+    return { value: undefined }
+  })
+  if (opts.shared) files['plan.json'] = JSON.stringify(opts.shared)
+  on('command.register', () => ({ value: { command: 'session-monitor' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+  on('session.id', () => ({ value: 'test-session' }))
+  on('prompt.submit', (_: unknown, e: { text: string }) => ({ text: e.text }))
+  on('turn.complete', (_: unknown, e: { answer: string }) => ({ text: e.answer }))
+  on('ui.render', { component: 'TurnDuration', plugin: '*' }, ($: any, e: any) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>Baked</Text>
+  })
+  on('clock.now', () => ({ value: NOW }))
+  on('clock.every', () => ({ value: undefined }))
+  on('env.get', () => ({ value: 'C:\\Local' }))
+  on('fs.write', (_: unknown, e: { path: string; text: string }) => {
+    files[e.path.split(/[\\/]/).pop() ?? ''] = e.text
+    return { value: undefined }
+  })
+  on('fs.read', (_: unknown, e: { path: string }) => {
+    const name = e.path.split(/[\\/]/).pop() ?? ''
+    return { value: files[name] ?? 'null' }
+  })
+  on('session.usage', () => ({
+    value: {
+      startedAt: NOW - 3_900_000,
+      context: { tokens: live.ctx * 10_000, window: 1_000_000, percent: live.ctx },
+      rateLimits: opts.rateLimits ?? [],
+      cost: { usd: live.usd },
+    },
+  }))
+  on('agent.list', () => ({
+    value: [
+      { id: 'a1', name: 'Explorer', label: 'x', type: 'Explore', status: 'running', tokenCount: 54_000, cost: { usd: 0.0075 } },
+      { id: 'a2', label: 'done one', type: 'general-purpose', status: 'completed', tokenCount: 1200 },
+    ] as never,
+  }))
+  on('mcp.call', () => {
+    if (!opts.mcpWorks) {
+      return {
+        value: {
+          content: [{ type: 'text', text: 'no tool "get_usage" on a server named "ccd_session_mgmt"' }],
+          isError: true,
+        },
+      }
+    }
+    return {
+      value: text({
+        plan: {
+          status: 'ok',
+          plan: 'Pro',
+          windows: [
+            { label: '5-hour limit', percentUsed: live.five, resetsAt: '2026-11-25T08:30:00Z' },
+            { label: 'Weekly · all models', percentUsed: 2, resetsAt: '2026-11-26T04:00:00Z' },
+          ],
+        },
+      }),
+    }
+  })
+  return files
+}
+
+const find = async (ui: any, re: RegExp) => (await ui.find({ type: 'Text', text: re }))?.text
+
+test('with the app reachable: usage, plan limits and agents, and the limits are shared', async ($, on) => {
+  const files = engine(on, { mcpWorks: true })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  for (const surface of ['desktop', 'terminal'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect(await find(ui, /5時間の上限/)).toBeTruthy()
+    expect(await find(ui, /あと2時間30分でリセット/)).toBeTruthy()
+    expect(await find(ui, /\$2\.05/)).toBeTruthy()
+    expect(await find(ui, /1件 作業中/)).toBeTruthy()
+    expect(await find(ui, /Explorer/)).toBe('Explorer')
+    expect(await find(ui, /他のセッション/)).toBeUndefined()
+    await ui.unmount()
+  }
+  const shared = JSON.parse(files['plan.json'] ?? '{}')
+  expect(shared.windows[0].percentUsed).toBe(75)
+  const diag = JSON.parse(files['diag-test-session.json'] ?? '{}')
+  expect(diag.planSource).toBe('app')
+})
+
+test('with the app unreachable: the limits another session shared are shown', async ($, on) => {
+  engine(on, {
+    mcpWorks: false,
+    shared: {
+      at: NOW - 5 * 60000,
+      planName: 'Pro',
+      windows: [{ label: '5時間上限', percentUsed: 40, resetsAt: '2026-11-25T07:00:00Z' }],
+      source: 'app',
+    },
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await find(ui, /40%/)).toBeTruthy()
+  await ui.press({ key: 'detail' })
+  expect(await find(ui, /他のセッションで取得した値です（5分前）/)).toBeTruthy()
+  expect(await find(ui, /エージェントごとの使用量/)).toBeTruthy()
+  await ui.unmount()
+})
+
+test('with no source at all: the reason is shown', async ($, on) => {
+  engine(on, { mcpWorks: false })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await find(ui, /まだ取得できていません（.*get_usage/)).toBeTruthy()
+  await ui.unmount()
+})
+
+test('this session\'s own API limits are used when the app is unreachable', async ($, on) => {
+  engine(on, {
+    mcpWorks: false,
+    rateLimits: [{ kind: 'five_hour', percentUsed: 33, resetsAt: '2026-11-25T07:00:00Z' }],
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await find(ui, /33%/)).toBeTruthy()
+  expect(await find(ui, /他のセッション/)).toBeUndefined()
+  await ui.unmount()
+})
+
+test('pace: the mark and the projection at reset', async ($, on) => {
+  // 5h window resets 08:30, now 06:00: 2.5h of 5h gone, 75% used -> 150%.
+  engine(on, { mcpWorks: true })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await find(ui, /このペースだと上限に届きそう/)).toBeTruthy()
+  expect(await find(ui, /^▲$/)).toBeTruthy()
+  expect(await find(ui, /ちょっと多めです|そろそろ休憩しましょう/)).toBeTruthy()
+  await ui.unmount()
+})
+
+test('a turn: its spend on the line under the reply, the cache warning kept quiet', async ($, on) => {
+  const live = { usd: 2.0, five: 40, ctx: 10 }
+  engine(on, { mcpWorks: true, live })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  for (const [usd, five, ctx] of [[2.25, 43, 14], [2.4, 44, 18]] as const) {
+    await $.prompt.submit({ text: 'go' } as never)
+    live.usd = usd
+    live.five = five
+    live.ctx = ctx
+    await $.turn.complete({
+      turnId: 't',
+      answer: 'ok',
+      durationMs: 1000,
+      isAborted: false,
+      reason: 'answer',
+      usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 10, ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 10, model: 'm' },
+    } as never)
+  }
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // An hour of cache left: no warning in the summary.
+  expect(await find(ui, /キャッシュは/)).toBeUndefined()
+  await ui.unmount()
+  // The line under the reply whose duration matches.
+  const line = await $.ui.mount({ plugin: 'session-monitor', component: 'TurnDuration', surface: 'desktop', props: { word: 'Baked', durationMs: 1200 } } as never)
+  expect(await find(line, /^\+\$0\.15 · 5時間上限 \+1pt$/)).toBeTruthy()
+  await line.unmount()
+  const far = await $.ui.mount({ plugin: 'session-monitor', component: 'TurnDuration', surface: 'desktop', props: { word: 'Baked', durationMs: 60000 } } as never)
+  expect(await find(far, /5時間上限/)).toBeUndefined()
+  await far.unmount()
+  return
+  await ui.unmount()
+})
+
+test('no band above the prompt', async ($, on) => {
+  engine(on, { mcpWorks: true })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ plugin: 'session-monitor', component: 'AbovePrompt', surface: 'desktop', props: { hasSurvey: false } } as never)
+  expect(await find(ui, /ctx/)).toBeUndefined()
+  await ui.unmount()
+})
+
+test('alerts: plan past 80%/90% once across sessions, context past 85%', async ($, on) => {
+  const toasts: string[] = []
+  const live = { usd: 1, five: 91, ctx: 88 }
+  const files = engine(on, { mcpWorks: true, live, toasts })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.turn.complete({ turnId: 't', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' } as never)
+  expect(toasts.filter(t => t.includes('5時間上限が91%'))).toHaveLength(1)
+  expect(toasts.filter(t => t.includes('コンテキストが88%'))).toHaveLength(1)
+  expect(JSON.parse(files['alerts.json'] ?? '[]').length).toBeGreaterThanOrEqual(2)
+})
