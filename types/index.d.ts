@@ -12,6 +12,18 @@ export type TurnDelta = { usd: number; fiveHour?: number; at: number }
 
 export type TurnRecord = { durationMs: number; usd: number; fiveHour?: number }
 
+export type OfficeMember = {
+  id: string
+  name: string
+  status: string
+  room: 'work' | 'wait' | 'done'
+  x: number
+  y: number
+  fx?: number
+  fy?: number
+  isMain?: boolean
+}
+
 export type CacheInfo = { at: number; ttl: '5m' | '1h' }
 
 export type Snapshot = {
@@ -32,6 +44,8 @@ export type Snapshot = {
   lastTurn?: TurnDelta
   cache?: CacheInfo
   ctxHistory: number[]
+  office?: OfficeMember[]
+  officeCounts?: { work: number; wait: number; done: number }
 }
 
 declare module 'claude-code' {

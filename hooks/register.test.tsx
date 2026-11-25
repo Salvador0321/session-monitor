@@ -101,7 +101,6 @@ test('with the app reachable: usage, plan limits and agents, and the limits are 
     expect(await find(ui, /あと2時間30分でリセット/)).toBeTruthy()
     expect(await find(ui, /\$2\.05/)).toBeTruthy()
     expect(await find(ui, /1件 作業中/)).toBeTruthy()
-    expect(await find(ui, /Explorer/)).toBe('Explorer')
     expect(await find(ui, /他のセッション/)).toBeUndefined()
     await ui.unmount()
   }
@@ -214,4 +213,28 @@ test('alerts: plan past 80%/90% once across sessions, context past 85%', async (
   expect(toasts.filter(t => t.includes('5時間上限が91%'))).toHaveLength(1)
   expect(toasts.filter(t => t.includes('コンテキストが88%'))).toHaveLength(1)
   expect(JSON.parse(files['alerts.json'] ?? '[]').length).toBeGreaterThanOrEqual(2)
+})
+
+test('the office: Claude and agents in their rooms, walking when they move', async ($, on) => {
+  engine(on, { mcpWorks: true })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('作業部屋')) ?? ''
+  expect(svg).toContain('作業部屋')
+  expect(svg).toContain('>Claude<')
+  expect(svg).toContain('>Explo…<')
+  expect(svg).not.toContain('from="')
+  await ui.unmount()
+
+  // The main session takes a turn: Claude walks from the waiting room to work.
+  await $.prompt.submit({ text: 'go' } as never)
+  const ui2 = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const svg2 = (await ui2.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('作業部屋')) ?? ''
+  expect(svg2).toContain('from="')
+  await ui2.unmount()
+
+  // The terminal has no SVG: the agents are a list there.
+  const term = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await find(term, /Explorer/)).toBe('Explorer')
+  await term.unmount()
 })

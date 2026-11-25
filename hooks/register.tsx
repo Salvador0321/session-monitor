@@ -1,6 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
+import { layoutOffice, officeSvg, roomOf } from './office'
+import type { Move } from './office'
 import type { AgentRowData, CacheInfo, PlanWindow, Snapshot, TurnDelta, TurnRecord } from '../types'
 
 const PANE = 'session-monitor'
@@ -14,7 +16,7 @@ const PLAN_ALERTS = [80, 90]
 const CONTEXT_ALERT = 85
 
 const snap = atom({ plugin: 'session-monitor', key: 'snap' } as const, null, {
-  shape: 'snap-4',
+  shape: 'snap-5',
 })
 
 const detailOpen = atom({ plugin: 'session-monitor', key: 'detailOpen' } as const, false)
@@ -31,6 +33,10 @@ let lastTurn: TurnDelta | undefined
 let cache: CacheInfo | undefined
 let ctxHistory: number[] = []
 let contextAlerted = false
+// Whether the main session is mid-turn, and where each figure last stood.
+let mainBusy = false
+let officePrev = new Map<string, { x: number; y: number }>()
+const officeMoves = new Map<string, Move>()
 
 const STATUS_JA: Record<string, string> = {
   pending: '開始待ち',
@@ -231,6 +237,14 @@ async function refresh($: EngineInterface, withMcp: boolean): Promise<Snapshot> 
   } catch (err) {
     s.agentsNote = `エージェント一覧を取得できません: ${errText(err)}`
   }
+  const people = [
+    { id: 'main', name: 'Claude', status: mainBusy ? 'running' : 'idle', isMain: true },
+    ...[...s.agents].reverse().map(a => ({ id: a.id, name: a.name, status: a.status })),
+  ]
+  s.office = layoutOffice(people, officePrev, officeMoves, s.updatedAt)
+  officePrev = new Map(s.office.map(m => [m.id, { x: m.x, y: m.y }]))
+  s.officeCounts = { work: 0, wait: 0, done: 0 }
+  for (const p of people) s.officeCounts[roomOf(p.status)] += 1
   await update($, snap, () => s)
   if (withMcp) {
     await alertPlan($, s.planWindows)
@@ -351,11 +365,14 @@ export const register: Register = on => {
     const s = await read($, snap)
     const usd = (await $.session.usage().catch(() => undefined))?.cost?.usd ?? s?.usd ?? 0
     turnBase = { usd, fiveHour: fiveHourOf(s) }
+    mainBusy = true
+    void refresh($, false).catch(() => undefined)
     return next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
     const r = await next(e)
+    mainBusy = false
     const now = await $.clock.now()
     const u = e.usage
     if (u) {
@@ -412,7 +429,7 @@ export const register: Register = on => {
     const els = $.ui.resolve(e)
     const { Box, Button, Text } = els
     // Line icons where the surface draws SVG (desktop); none on the terminal.
-    const Svg = 'Svg' in els ? els.Svg : undefined
+    const Svg = e.surface !== 'terminal' && 'Svg' in els ? els.Svg : undefined
     const s = await read($, snap)
     if (!s) return <Text color="subtle">読み込み中…</Text>
 
@@ -554,7 +571,13 @@ export const register: Register = on => {
               <Text color={working > 0 ? 'success' : 'subtle'}>{working > 0 ? `${working}件 作業中` : 'お休み中'}</Text>
             </Box>
             {s.agentsNote ? <Text color="warning">{s.agentsNote}</Text> : null}
-            {s.agents.slice(0, 8).map(a => (
+            {Svg && s.office && s.officeCounts ? (
+              <Svg
+                source={officeSvg(s.office, s.officeCounts)}
+                alt={`作業部屋 ${s.officeCounts.work}人、待合室 ${s.officeCounts.wait}人、おわり ${s.officeCounts.done}人`}
+              />
+            ) : null}
+            {(Svg ? [] : s.agents.slice(0, 8)).map(a => (
               <Box flexDirection="row" gap={1}>
                 {badge(a.status)}
                 <Text wrap="truncate-end" color={a.status === 'completed' || a.status === 'killed' ? 'subtle' : undefined}>
@@ -562,7 +585,7 @@ export const register: Register = on => {
                 </Text>
               </Box>
             ))}
-            {s.agents.length > 8 ? (
+            {!Svg && s.agents.length > 8 ? (
               <Text size="footnote" color="subtle">
                 ほか {s.agents.length - 8}件
               </Text>
