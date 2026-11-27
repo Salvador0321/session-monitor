@@ -18,15 +18,14 @@ const ROOM_W = 176
 // How much wider the rooms are than the 112 the furniture was laid out in.
 const WIDE = ROOM_W - 112
 const PER_ROOM = 4
-const FLOOR_Y = 50
 // The inner walls, and a door in each between two neighbouring rooms.
 const WALL_X = 180
 const WALL_Y = 154
 const DOOR_W = 24
 type Door = { a: Room; b: Room; x: number; y: number; isVertical: boolean }
 const DOORS: Door[] = [
-  { a: 'work', b: 'approval', x: WALL_X, y: 118, isVertical: true },
-  { a: 'rest', b: 'trouble', x: WALL_X, y: 268, isVertical: true },
+  { a: 'work', b: 'approval', x: WALL_X, y: 100, isVertical: true },
+  { a: 'rest', b: 'trouble', x: WALL_X, y: 214, isVertical: true },
   { a: 'work', b: 'rest', x: 140, y: WALL_Y, isVertical: false },
   { a: 'approval', b: 'trouble', x: 310, y: WALL_Y, isVertical: false },
 ]
@@ -110,7 +109,7 @@ export function layoutOffice(
         x,
         y,
         isMain: p.isMain,
-        ...(walking ? { fx: walking.fx, fy: walking.fy } : {}),
+        ...(walking ? { fx: walking.fx, fy: walking.fy, walkAt: walking.at } : {}),
       })
     })
   }
@@ -135,7 +134,7 @@ function seed(id: string): number {
 
 // ---- The dog: a chibi long-haired dachshund in fine pixels, after the person's art:
 // a big round head on a short neck, a long ear, a smile, a long low body on short
-// legs, a feathered tail and a starry diaper. Facing right, 46x27, built from shapes
+// legs and a feathered tail. Facing right, 46x27, built from shapes
 // and outlined; two trot frames and a lying-down pose.
 const DOG_PAL: Record<string, string> = {
   O: '#2a1812',
@@ -166,16 +165,16 @@ const DOG_TROT_A = [
   '.OEEFFO..OOOOOOOOOOOOOOOEEEFEEEBBBBTTTTTTTTNO.',
   '.OFFEFFOOBBBBBBBBBBBBBBBEFEEEEEBBBBBTTTTTTTO..',
   '..OFFFFBBMMMMMMMMMMMMMMMEFEFEEEBBBBBKKKKKKO...',
-  '...OFFUUUUUBSBBBBBBBBBBBFEEFEEETTTTTOOPPPO....',
-  '...OUUUUUUUSUBBBBBBBBBBBFEFEEEBTTTTTO.OOO.....',
-  '...OUUSUUUUUUBBBBBBBBBBBBBFEEBBTTTTTO.........',
-  '..OUUUUUUUUUUUBBBBBBBBBBBBBECCCCCTTTO.........',
-  '..OUUUUUUUSUUUBBBBBBBBBBBBBBBBBBBTOO..........',
-  '..OUUUUUUUUUUUBBBBBBBBBBBBBBBBBBBO............',
-  '...OUUUSUUUUUBBBBBBBBBBBBBBBBBBBO.............',
-  '...OUUUUUUUUUBBBBBBBBBBBBBBBBBBBBO............',
-  '....OOUUUUUBOOOOOOOOOOOOOOOOOBBBBO............',
-  '......OOBBBBO...............OBBBBO............',
+  '...OFFBBBBBBBBBBBBBBBBBBFEEFEEETTTTTOOPPPO....',
+  '....OFBBBBBBBBBBBBBBBBBBFEFEEEBTTTTTO.OOO.....',
+  '....OBBBBBBBBBBBBBBBBBBBBBFEEBBTTTTTO.........',
+  '....OBBBBBBBBBBBBBBBBBBBBBBECCCCCTTTO.........',
+  '.....OBBBBBBBBBBBBBBBBBBBBBBBBBBBTOO..........',
+  '.....OBBBBBBBBBBBBBBBBBBBBBBBBBBBO............',
+  '......OBBBBBBBBBBBBBBBBBBBBBBBBBO.............',
+  '.......OBBBBBBBBBBBBBBBBBBBBBBBBBO............',
+  '.......OBBBBOOOOOOOOOOOOOOOOOBBBBO............',
+  '.......OBBBBO...............OBBBBO............',
   '.......OTTTTO...............OTTTTO............',
   '........OOOO.................OOOO.............',
   '..............................................',
@@ -195,15 +194,15 @@ const DOG_TROT_B = [
   '.OEEFFO..OOOOOOOOOOOOOOOEEEFEEEBBBBTTTTTTTTNO.',
   '.OFFEFFOOBBBBBBBBBBBBBBBEFEEEEEBBBBBTTTTTTTO..',
   '..OFFFFBBMMMMMMMMMMMMMMMEFEFEEEBBBBBKKKKKKO...',
-  '...OFFUUUUUBSBBBBBBBBBBBFEEFEEETTTTTOOPPPO....',
-  '...OUUUUUUUSUBBBBBBBBBBBFEFEEEBTTTTTO.OOO.....',
-  '...OUUSUUUUUUBBBBBBBBBBBBBFEEBBTTTTTO.........',
-  '..OUUUUUUUUUUUBBBBBBBBBBBBBECCCCCTTTO.........',
-  '..OUUUUUUUSUUUBBBBBBBBBBBBBBBBBBBTOO..........',
-  '..OUUUUUUUUUUUBBBBBBBBBBBBBBBBBBBO............',
-  '...OUUUSUUUUUBBBBBBBBBBBBBBBBBBBBBO...........',
-  '...OUUUUUUUUUBBBBBBBBBBBBBBBBBOBBBBO..........',
-  '....OOUUUUUOOOOOOOOOOOOOOOOOOOOBBBBO..........',
+  '...OFFBBBBBBBBBBBBBBBBBBFEEFEEETTTTTOOPPPO....',
+  '....OFBBBBBBBBBBBBBBBBBBFEFEEEBTTTTTO.OOO.....',
+  '....OBBBBBBBBBBBBBBBBBBBBBFEEBBTTTTTO.........',
+  '....OBBBBBBBBBBBBBBBBBBBBBBECCCCCTTTO.........',
+  '.....OBBBBBBBBBBBBBBBBBBBBBBBBBBBTOO..........',
+  '.....OBBBBBBBBBBBBBBBBBBBBBBBBBBBO............',
+  '......OBBBBBBBBBBBBBBBBBBBBBBBBBBBO...........',
+  '.....OBBBBBBBBBBBBBBBBBBBBBBBBOBBBBO..........',
+  '.....OBBBBOOOOOOOOOOOOOOOOOOOOOBBBBO..........',
   '.....OBBBBO...................OBBBBO..........',
   '.....OTTTTO...................OTTTTO..........',
   '......OOOO.....................OOOO...........',
@@ -229,15 +228,15 @@ const DOG_SLEEP = [
   'OOOOOOOO.OOOOOOOOOOOOOOOEFEEFEEBBBBBTTTTTTTNO.',
   'FFFFFFFFOBBBBBBBBBBBBBBBEFEFEEEBBBBTTTTTTTNNNO',
   'FFFFFFFBBMMMMMMMMMMMMMMMEEEFEEEBBBBTTTTTTTTNO.',
-  'FFFFFFUUUUUBSBBBBBBBBBBBEFEEEEEBBBBBTTTTTTTO..',
-  'OOOOUUUUUUUSUBBBBBBBBBBBBFEFEEBBBBBBBTTTTTO...',
-  '...OUUSUUUUUUBBBBBBBBBBBFEEFEEBBBBOOOOOOOO....',
-  '..OUUUUUUUUUUUBBBBBBBBBBFBFEBBBBBBO...........',
-  '..OUUUUUUUSUUUBBBBBBBBBBBBFBBBBBBOOOOOOO......',
-  '...OUUUUUUUUUBBBBBBBBBBBBBBBBBBBBOTTTTTTO.....',
-  '...OUUUSUUUUUBBBBBBBBBBBBBBBBBBBOOTTTTTTO.....',
-  '....OOUUUUUBBBBBBBBBBBBBBBBBBBOO..OOOOOO......',
-  '......OOOOOOOOOOOOOOOOOOOOOOOO................',
+  'FFFFFFBBBBBBBBBBBBBBBBBBEFEEEEEBBBBBTTTTTTTO..',
+  'OOOOOOBBBBBBBBBBBBBBBBBBBFEFEEBBBBBBBTTTTTO...',
+  '....OBBBBBBBBBBBBBBBBBBBFEEFEEBBBBOOOOOOOO....',
+  '....OBBBBBBBBBBBBBBBBBBBFBFEBBBBBBO...........',
+  '.....OBBBBBBBBBBBBBBBBBBBBFBBBBBBOOOOOOO......',
+  '.....OBBBBBBBBBBBBBBBBBBBBBBBBBBBOTTTTTTO.....',
+  '......OBBBBBBBBBBBBBBBBBBBBBBBBBOOTTTTTTO.....',
+  '.......OOBBBBBBBBBBBBBBBBBBBBBOO..OOOOOO......',
+  '.........OOOOOOOOOOOOOOOOOOOOO................',
 ]
 const DOG_SCALE = 1.2
 
@@ -306,10 +305,9 @@ function doorSteps(from: Room, to: Room): string {
   if (!d) return ''
   const r = ROOMS.find(one => one.id === from)!
   const sign = d.isVertical ? (r.x < d.x ? -1 : 1) : r.y + 4 < d.y ? -1 : 1
-  if (d.isVertical) return ` L${d.x + sign * 12} ${d.y} L${d.x - sign * 12} ${d.y}`
-  const lowerFloor = d.y + FLOOR_Y + 8
-  const steps = [WALL_Y - 12, WALL_Y + 6, lowerFloor]
-  return (sign < 0 ? steps : [...steps].reverse()).map(y => ` L${d.x} ${y}`).join('')
+  return d.isVertical
+    ? ` L${d.x + sign * 14} ${d.y} L${d.x - sign * 14} ${d.y}`
+    : ` L${d.x} ${d.y + sign * 14} L${d.x} ${d.y - sign * 14}`
 }
 
 function walkPath(fx: number, fy: number, x: number, y: number): string {
@@ -322,18 +320,21 @@ function walkPath(fx: number, fy: number, x: number, y: number): string {
   return `${path} L${x} ${y}`
 }
 
-function figure(m: OfficeMember): string {
+// Animations begin at a time worked out from the clock (negative: already under way), so a
+// redraw carries on where the last one was instead of starting over.
+function figure(m: OfficeMember, now: number): string {
   const collar = m.isMain ? MAIN_HEX : STATUS_HEX[m.status] ?? GRAY
   const walking = m.fx !== undefined && m.fy !== undefined
   const asleep = m.room === 'rest' && !walking
   const pace = PACES[m.room]
-  const begin = walking ? `${WALK_S}s` : `${(seed(m.id) % 20) / 10}s`
   const dx = asleep ? 0 : pace.dx
   const dur = pace.dur + (seed(m.id) % 5) / 2
+  const walked = walking ? (now - (m.walkAt ?? now)) / 1000 : 0
+  const begin = walking ? `${(WALK_S - walked).toFixed(2)}s` : `${(-(((now / 1000) + (seed(m.id) % 20) / 10) % dur)).toFixed(2)}s`
 
   // Walking over through the corridor, facing the way it heads overall.
   const place = walking
-    ? `<g><animateMotion path="${walkPath(m.fx!, m.fy!, m.x, m.y)}" dur="${WALK_S}s" fill="freeze"/>`
+    ? `<g><animateMotion path="${walkPath(m.fx!, m.fy!, m.x, m.y)}" dur="${WALK_S}s" begin="${(-walked).toFixed(2)}s" fill="freeze"/>`
     : `<g transform="translate(${m.x} ${m.y})">`
   const walkFacing = walking && m.fx! > m.x ? -1 : 1
   // Strolling about its spot, turning at each end.
@@ -369,140 +370,104 @@ function figure(m: OfficeMember): string {
   ].join('')
 }
 
-// ---- Each room's furnishings, in the same pixel style.
+// ---- Each room seen from above: a tinted floor and its furniture, top-down.
 function px(x: number, y: number, w: number, h: number, fill: string, extra = ''): string {
   return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"${extra}/>`
 }
 
+// A potted plant from above: a round pot and leaves around it.
 function plant(x: number, y: number): string {
   return (
-    px(x + 2, y + 8, 6, 6, '#b5651d') +
-    px(x + 1, y + 7, 8, 2, '#c97a32') +
-    px(x + 4, y + 1, 2, 7, '#3f8f4a') +
-    px(x + 1, y + 2, 3, 3, '#5fb36a') +
-    px(x + 6, y, 3, 3, '#5fb36a') +
-    px(x + 5, y + 4, 4, 2, '#4caf50') +
-    px(x, y + 5, 4, 2, '#4caf50')
+    `<circle cx="${x}" cy="${y}" r="7" fill="#b5651d"/>` +
+    `<circle cx="${x - 4}" cy="${y - 2}" r="4" fill="#4caf50"/><circle cx="${x + 4}" cy="${y - 1}" r="4" fill="#5fb36a"/>` +
+    `<circle cx="${x}" cy="${y + 4}" r="4" fill="#3f8f4a"/><circle cx="${x + 1}" cy="${y - 4}" r="3.5" fill="#6cc178"/>`
   )
 }
 
-function workRoom(x: number): string {
-  const desk = (dx: number, blinkDur: string) =>
-    px(x + dx, FLOOR_Y - 4, 30, 3, '#9a7350') +
-    px(x + dx + 2, FLOOR_Y - 1, 2, 6, '#7a5a3e') +
-    px(x + dx + 26, FLOOR_Y - 1, 2, 6, '#7a5a3e') +
-    px(x + dx + 8, FLOOR_Y - 17, 14, 11, '#2b2f36') +
-    `<rect x="${x + dx + 9}" y="${FLOOR_Y - 16}" width="12" height="8" fill="#58a6ff"><animate attributeName="opacity" values="0.75;1;0.8;1" dur="${blinkDur}" repeatCount="indefinite"/></rect>` +
-    px(x + dx + 10, FLOOR_Y - 14, 6, 1, '#cfe3ff') +
-    px(x + dx + 10, FLOOR_Y - 12, 8, 1, '#cfe3ff') +
-    px(x + dx + 13, FLOOR_Y - 6, 4, 2, '#2b2f36')
-  // A wall clock.
-  const clock = `<circle cx="${x + 100 + WIDE}" cy="30" r="5" fill="#f3efe6" stroke="${GRAY}" stroke-width="1"/>` + px(x + 99.5 + WIDE, 26.5, 1, 4, '#333') + px(x + 100 + WIDE, 29.5, 3, 1, '#333')
-  return desk(12, '2.2s') + desk(70 + WIDE / 2, '2.9s') + clock + plant(x + 95 + WIDE, FLOOR_Y - 14)
+// A desk from above: the top, a monitor along its back edge, a chair in front.
+function desk(x: number, y: number, blinkDur: string): string {
+  return (
+    `<rect x="${x}" y="${y}" width="40" height="18" rx="2" fill="#9a7350"/>` +
+    `<rect x="${x + 10}" y="${y + 2}" width="20" height="4" rx="1" fill="#2b2f36"/>` +
+    `<rect x="${x + 11}" y="${y + 3}" width="18" height="2" fill="#58a6ff"><animate attributeName="opacity" values="0.7;1;0.8;1" dur="${blinkDur}" repeatCount="indefinite"/></rect>` +
+    `<rect x="${x + 14}" y="${y + 9}" width="12" height="5" rx="1" fill="#d9d4cb"/>` +
+    `<circle cx="${x + 20}" cy="${y + 26}" r="6" fill="#5b6470"/><circle cx="${x + 20}" cy="${y + 26}" r="3.5" fill="#76808c"/>`
+  )
 }
 
-function restRoom(x: number): string {
-  // A window with sky, a cushion, a bowl and a plant like the ones in the photos.
-  const window =
-    px(x + 46 + WIDE / 2, 26, 20, 12, '#cfe8ff') +
-    px(x + 46 + WIDE / 2, 26, 20, 1, '#a9b4bf') +
-    px(x + 46 + WIDE / 2, 37, 20, 1, '#a9b4bf') +
-    px(x + 46 + WIDE / 2, 26, 1, 12, '#a9b4bf') +
-    px(x + 65 + WIDE / 2, 26, 1, 12, '#a9b4bf') +
-    px(x + 55.5 + WIDE / 2, 26, 1, 12, '#a9b4bf') +
-    `<rect x="${x + 48 + WIDE / 2}" y="29" width="5" height="2" fill="#fff" opacity="0.9"><animate attributeName="x" values="${x + 48 + WIDE / 2};${x + 52 + WIDE / 2};${x + 48 + WIDE / 2}" dur="14s" repeatCount="indefinite"/></rect>`
-  const shelf =
-    px(x + 8, FLOOR_Y - 14, 22, 2, '#9a7350') +
-    px(x + 10, FLOOR_Y - 20, 4, 6, '#d97757') +
-    px(x + 15, FLOOR_Y - 19, 3, 5, '#58a6ff') +
-    px(x + 19, FLOOR_Y - 21, 4, 7, '#3f8f4a') +
-    px(x + 8, FLOOR_Y - 2, 22, 3, '#7a5a3e')
-  const cushion =
-    `<rect x="${x + 4}" y="${BED_Y}" width="${104 + WIDE}" height="20" rx="7" fill="#c98b8b"/>` +
-    `<rect x="${x + 7}" y="${BED_Y + 2}" width="${98 + WIDE}" height="8" rx="4" fill="#e0a8a8"/>` +
-    px(x + 4 + (104 + WIDE) / 3, BED_Y + 1, 1, 18, '#b57878', ' opacity="0.6"') +
-    px(x + 4 + ((104 + WIDE) * 2) / 3, BED_Y + 1, 1, 18, '#b57878', ' opacity="0.6"')
-  const bowl = px(x + 102, FLOOR_Y - 2, 10, 3, '#d97757') + px(x + 103, FLOOR_Y - 3, 8, 1, '#8a5a3a')
-  return window + shelf + cushion + bowl + plant(x + 160, FLOOR_Y - 14)
+function workRoom(): string {
+  return desk(16, 24, '2.2s') + desk(76, 24, '2.9s') + plant(158, 38) + plant(18, 140)
 }
 
-function troubleRoom(x: number): string {
-  const sign =
-    `<path d="M${x + 18} 24 L${x + 28} 42 L${x + 8} 42 Z" fill="#f2c744" stroke="#8a6d1d" stroke-width="1"/>` +
-    px(x + 17, 30, 2, 6, '#3a2f12') +
-    px(x + 17, 38, 2, 2, '#3a2f12')
-  const lamp =
-    px(x + 52 + WIDE / 2, 30, 12, 3, '#555') +
-    `<rect x="${x + 54 + WIDE / 2}" y="22" width="8" height="8" rx="2" fill="#f85149"><animate attributeName="opacity" values="1;0.25;1" dur="0.8s" repeatCount="indefinite"/></rect>`
-  const toolbox =
-    px(x + 92, FLOOR_Y - 8, 20, 9, '#d6453b') +
-    px(x + 92, FLOOR_Y - 5, 20, 1, '#a8322a') +
-    px(x + 98, FLOOR_Y - 11, 8, 1, '#555') +
-    px(x + 98, FLOOR_Y - 11, 1, 3, '#555') +
-    px(x + 105, FLOOR_Y - 11, 1, 3, '#555')
-  const hazard = Array.from({ length: Math.floor((ROOM_W - 10) / 14) }, (_, i) => px(x + 6 + i * 14, 146, 7, 2, '#f2c744', ' opacity="0.7"')).join('')
-  return sign + lamp + toolbox + hazard
+function approvalRoom(): string {
+  // A reception counter with a bell and a call light, a rug, and a bench by the wall.
+  return (
+    `<rect x="44" y="22" width="80" height="16" rx="3" fill="#9a7350"/>` +
+    `<rect x="46" y="24" width="76" height="4" fill="#b88b62"/>` +
+    `<g transform="translate(70 32)"><circle r="4" fill="#e3b341"/><circle r="1.5" fill="#c7972a"/><animateTransform attributeName="transform" type="translate" values="70 32;69 32;71 32;70 32;70 32" keyTimes="0;0.05;0.1;0.15;1" dur="3s" repeatCount="indefinite" additive="replace"/></g>` +
+    `<circle cx="112" cy="30" r="4" fill="#a371f7"><animate attributeName="opacity" values="1;0.35;1" dur="1.4s" repeatCount="indefinite"/></circle>` +
+    `<rect x="36" y="58" width="96" height="70" rx="10" fill="#a371f7" opacity="0.08"/>` +
+    `<rect x="158" y="30" width="12" height="56" rx="2" fill="#7a5a3e"/>` +
+    `<rect x="160" y="32" width="8" height="52" rx="1" fill="#9a7350"/>`
+  )
 }
 
-function approvalRoom(x: number): string {
-  // A reception counter with a bell that rings now and then, a call lamp, a
-  // notice on the wall and a bench to wait on.
-  const counter =
-    px(x + 6, FLOOR_Y - 12, 34, 13, '#9a7350') +
-    px(x + 6, FLOOR_Y - 13, 34, 2, '#b88b62') +
-    px(x + 9, FLOOR_Y - 9, 28, 1, '#7a5a3e')
-  const bell =
-    `<g transform="translate(${x + 23} ${FLOOR_Y - 13})"><g>` +
-    `<path d="M-4 0 A4 4 0 0 1 4 0 Z" fill="#e3b341"/>` +
-    px(-0.5, -6, 1, 2, '#c7972a') +
-    px(-5, 0, 10, 1, '#c7972a') +
-    `<animateTransform attributeName="transform" type="rotate" values="0;-14;12;-8;0;0" keyTimes="0;0.04;0.08;0.12;0.16;1" dur="3s" repeatCount="indefinite"/></g></g>`
-  const lamp =
-    px(x + 52 + WIDE / 2, 30, 12, 3, '#555') +
-    `<rect x="${x + 54 + WIDE / 2}" y="22" width="8" height="8" rx="2" fill="#a371f7"><animate attributeName="opacity" values="1;0.35;1" dur="1.4s" repeatCount="indefinite"/></rect>`
-  const notice =
-    px(x + 76 + WIDE, 22, 16, 20, '#f3efe6') +
-    px(x + 76 + WIDE, 22, 16, 1, '#a9b4bf') +
-    px(x + 79 + WIDE, 26, 10, 1, '#8b919c') +
-    px(x + 79 + WIDE, 29, 8, 1, '#8b919c') +
-    px(x + 79 + WIDE, 32, 10, 1, '#8b919c') +
-    px(x + 82 + WIDE, 36, 4, 4, '#a371f7')
-  const bench =
-    px(x + 66 + WIDE / 2, FLOOR_Y - 6, 38 + WIDE / 2, 3, '#7a5a3e') +
-    px(x + 68 + WIDE / 2, FLOOR_Y - 3, 2, 4, '#5e4430') +
-    px(x + 100 + WIDE, FLOOR_Y - 3, 2, 4, '#5e4430')
-  return counter + bell + lamp + notice + bench
+function restRoom(): string {
+  // A big cushion to sleep on, a water bowl, a bookshelf against the wall, plants and a rug.
+  return (
+    `<rect x="16" y="40" width="120" height="44" rx="12" fill="#e9c46a" opacity="0.12"/>` +
+    `<rect x="6" y="24" width="10" height="56" rx="1" fill="#7a5a3e"/>` +
+    px(8, 28, 6, 10, '#d97757') + px(8, 40, 6, 9, '#58a6ff') + px(8, 51, 6, 12, '#3f8f4a') + px(8, 65, 6, 10, '#e3b341') +
+    `<circle cx="158" cy="40" r="6" fill="#d97757"/><circle cx="158" cy="40" r="3.5" fill="#8fd0ff"/>` +
+    `<rect x="${4}" y="${BED_Y}" width="${ROOM_W - 12}" height="22" rx="8" fill="#c98b8b"/>` +
+    `<rect x="${8}" y="${BED_Y + 3}" width="${ROOM_W - 20}" height="9" rx="4" fill="#e0a8a8"/>` +
+    plant(160, 140)
+  )
 }
 
-const FURNISH: Record<Room, (x: number) => string> = { work: workRoom, approval: approvalRoom, rest: restRoom, trouble: troubleRoom }
-
-// The line where the back wall meets the floor, open where a door comes in from above.
-function floorLine(r: (typeof ROOMS)[number]): string {
-  const cuts = DOORS.filter(d => !d.isVertical && d.y <= r.y + 4 && d.x > r.x && d.x < r.x + ROOM_W).map(d => d.x - r.x)
-  const segs: [number, number][] = []
-  let at = 2
-  for (const c of cuts.sort((a, b) => a - b)) {
-    segs.push([at, c - DOOR_W / 2])
-    at = c + DOOR_W / 2
-  }
-  segs.push([at, ROOM_W - 2])
-  return segs.map(([a, b]) => `<line x1="${a}" y1="${FLOOR_Y + 1}" x2="${b}" y2="${FLOOR_Y + 1}" stroke="${GRAY}" stroke-opacity="0.3"/>`).join('')
+function troubleRoom(): string {
+  // A red toolbox, a flashing lamp, traffic cones and hazard tape along the far wall.
+  const cone = (x: number, y: number) =>
+    `<circle cx="${x}" cy="${y}" r="6" fill="#f08a24"/><circle cx="${x}" cy="${y}" r="3.5" fill="#fff4e6"/><circle cx="${x}" cy="${y}" r="1.8" fill="#f08a24"/>`
+  return (
+    `<rect x="148" y="30" width="20" height="14" rx="2" fill="#d6453b"/>` +
+    `<rect x="148" y="35" width="20" height="2" fill="#a8322a"/>` +
+    `<rect x="155" y="28" width="6" height="2" fill="#555"/>` +
+    `<circle cx="96" cy="26" r="6" fill="#f85149"><animate attributeName="opacity" values="1;0.25;1" dur="0.8s" repeatCount="indefinite"/></circle>` +
+    `<circle cx="96" cy="26" r="9" fill="none" stroke="#f85149" stroke-opacity="0.4"><animate attributeName="r" values="7;12;7" dur="0.8s" repeatCount="indefinite"/></circle>` +
+    cone(24, 134) + cone(150, 134) +
+    Array.from({ length: Math.floor((ROOM_W - 10) / 14) }, (_, i) => px(6 + i * 14, 146, 7, 2, '#f2c744', ' opacity="0.7"')).join('')
+  )
 }
 
-export function officeSvg(members: OfficeMember[], counts: Record<Room, number>): string {
+const FURNISH: Record<Room, () => string> = { work: workRoom, approval: approvalRoom, rest: restRoom, trouble: troubleRoom }
+const FLOOR_TINT: Record<Room, string> = { work: '#58a6ff', approval: '#a371f7', rest: '#e9c46a', trouble: '#f85149' }
+
+// Windows on the house's outer walls only.
+const WINDOWS: [number, number, number, number][] = [
+  [40, 4, 90, 4],
+  [220, 4, 270, 4],
+  [60, 304, 110, 304],
+  [240, 304, 290, 304],
+  [4, 40, 4, 80],
+  [356, 200, 356, 240],
+]
+
+export function officeSvg(members: OfficeMember[], counts: Record<Room, number>, now: number): string {
   const rooms = ROOMS.map(r => {
     const extra = counts[r.id] - members.filter(m => m.room === r.id).length
     return [
       `<g transform="translate(${r.x} ${r.y})">`,
-      floorLine(r),
+      `<rect x="0" y="4" width="${ROOM_W}" height="150" fill="${FLOOR_TINT[r.id]}" opacity="0.06"/>`,
       `<text x="9" y="18" font-size="11" fill="${GRAY}">${r.label}</text>`,
       `<text x="${ROOM_W - 9}" y="18" font-size="11" fill="${GRAY}" text-anchor="end">${counts[r.id]}</text>`,
-      `<g shape-rendering="crispEdges">${FURNISH[r.id](0)}</g>`,
+      `<g shape-rendering="crispEdges">${FURNISH[r.id]()}</g>`,
       extra > 0 ? `<text x="${ROOM_W - 9}" y="144" font-size="9" fill="${GRAY}" text-anchor="end">ほか${extra}</text>` : '',
       '</g>',
     ].join('')
   }).join('')
-  // The house: its outer wall, the inner walls with a gap for each door, and the doors' jambs.
+  // The house: its outer wall with windows, the inner walls with a gap for each door,
+  // and each door's swing drawn as on a floor plan.
   const gaps = (isVertical: boolean) => DOORS.filter(d => d.isVertical === isVertical).map(d => (isVertical ? d.y : d.x)).sort((a, b) => a - b)
   const wallSegments = (from: number, to: number, cuts: number[]) => {
     const out: [number, number][] = []
@@ -514,16 +479,19 @@ export function officeSvg(members: OfficeMember[], counts: Record<Room, number>)
     out.push([at, to])
     return out
   }
-  const wall = `stroke="${GRAY}" stroke-opacity="0.7" stroke-width="2"`
+  const wall = `stroke="${GRAY}" stroke-opacity="0.75" stroke-width="2.5"`
   const house =
-    `<rect x="4" y="4" width="352" height="300" rx="10" fill="none" ${wall}/>` +
+    `<rect x="4" y="4" width="352" height="300" rx="6" fill="none" ${wall}/>` +
+    WINDOWS.map(([x1, y1, x2, y2]) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#8fd0ff" stroke-width="3.5"/>`).join('') +
     wallSegments(4, 304, gaps(true)).map(([a, b]) => `<line x1="${WALL_X}" y1="${a}" x2="${WALL_X}" y2="${b}" ${wall}/>`).join('') +
     wallSegments(4, 356, gaps(false)).map(([a, b]) => `<line x1="${a}" y1="${WALL_Y}" x2="${b}" y2="${WALL_Y}" ${wall}/>`).join('') +
-    DOORS.map(d =>
-      d.isVertical
-        ? `<rect x="${d.x - 3}" y="${d.y - DOOR_W / 2 - 2}" width="6" height="3" fill="#9a7350"/><rect x="${d.x - 3}" y="${d.y + DOOR_W / 2 - 1}" width="6" height="3" fill="#9a7350"/>`
-        : `<rect x="${d.x - DOOR_W / 2}" y="${d.y - 2}" width="${DOOR_W}" height="4" fill="#9a7350" opacity="0.8"/>`,
-    ).join('')
-  const people = members.map(m => figure(m)).join('')
+    DOORS.map(d => {
+      const h = DOOR_W / 2
+      // A door hinged at one jamb, open into the room, with its swing.
+      return d.isVertical
+        ? `<line x1="${d.x}" y1="${d.y - h}" x2="${d.x + DOOR_W}" y2="${d.y - h}" stroke="#9a7350" stroke-width="2"/><path d="M${d.x + DOOR_W} ${d.y - h} A${DOOR_W} ${DOOR_W} 0 0 1 ${d.x} ${d.y + h}" fill="none" stroke="${GRAY}" stroke-opacity="0.4" stroke-dasharray="2 2"/>`
+        : `<line x1="${d.x - h}" y1="${d.y}" x2="${d.x - h}" y2="${d.y + DOOR_W}" stroke="#9a7350" stroke-width="2"/><path d="M${d.x - h} ${d.y + DOOR_W} A${DOOR_W} ${DOOR_W} 0 0 0 ${d.x + h} ${d.y}" fill="none" stroke="${GRAY}" stroke-opacity="0.4" stroke-dasharray="2 2"/>`
+    }).join('')
+  const people = members.map(m => figure(m, now)).join('')
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 308" font-family="sans-serif"><defs>${DOG_DEFS}</defs>${rooms}${house}${people}</svg>`
 }

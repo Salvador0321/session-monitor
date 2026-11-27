@@ -231,9 +231,11 @@ test('the office: Claude and agents in their rooms, walking when they move', asy
   await $.prompt.submit({ text: 'go' } as never)
   const ui2 = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const svg2 = (await ui2.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('問題対応中')) ?? ''
-  // Out of the break room by the doorway in its back wall, up into the work room.
+  // Through the door between the break room and the work room.
   expect(svg2).toContain('<animateMotion')
-  expect(svg2).toContain('L140 212 L140 160 L140 142')
+  expect(svg2).toContain('L140 168 L140 140')
+  // Timed from the clock, so a redraw resumes the walk rather than starting it over.
+  expect(svg2).toMatch(/<animateMotion [^>]*begin="-?[0-9.]+s"/)
   await ui2.unmount()
 
   // The terminal has no SVG: the agents are a list there.

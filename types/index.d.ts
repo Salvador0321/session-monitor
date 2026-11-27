@@ -21,6 +21,7 @@ export type OfficeMember = {
   y: number
   fx?: number
   fy?: number
+  walkAt?: number
   isMain?: boolean
 }
 

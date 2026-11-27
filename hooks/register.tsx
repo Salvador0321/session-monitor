@@ -602,7 +602,7 @@ export const register: Register = on => {
             {s.agentsNote ? <Text color="warning">{s.agentsNote}</Text> : null}
             {Svg && s.office && s.officeCounts ? (
               <Svg
-                source={officeSvg(s.office, s.officeCounts)}
+                source={officeSvg(s.office, s.officeCounts, s.updatedAt)}
                 alt={`作業中 ${s.officeCounts.work}匹、承認待ち ${s.officeCounts.approval}匹、休憩中 ${s.officeCounts.rest}匹、問題対応中 ${s.officeCounts.trouble}匹`}
               />
             ) : null}
