@@ -19,10 +19,10 @@ export type OfficeMember = {
   room: 'work' | 'approval' | 'rest' | 'trouble'
   x: number
   y: number
-  fx?: number
-  fy?: number
-  walkAt?: number
   isMain?: boolean
+  // When its round in this room began (or begins, once a walk here ends), and that walk.
+  epoch: number
+  walk?: { pts: [number, number][]; at: number; dur: number }
 }
 
 export type CacheInfo = { at: number; ttl: '5m' | '1h' }

@@ -19,6 +19,7 @@ const text = (o: unknown) => ({ content: [{ type: 'text', text: JSON.stringify(o
 
 // The engine beneath the mod, with the desktop app's MCP answering or not.
 let timers: any[] = []
+let clockNow = 0
 function engine(
   on: any,
   opts: { mcpWorks: boolean; shared?: unknown; rateLimits?: unknown[]; live?: { usd: number; five: number; ctx: number }; toasts?: string[]; agents?: unknown[] },
@@ -40,7 +41,8 @@ function engine(
     const { Text } = $.ui.resolve(e)
     return <Text>Baked</Text>
   })
-  on('clock.now', () => ({ value: NOW }))
+  clockNow = NOW
+  on('clock.now', () => ({ value: clockNow }))
   on('clock.every', () => ({ value: undefined }))
   // The swap timer: kept so a test can fire it.
   on('clock.after', (_: unknown, e: any) => {
@@ -232,7 +234,8 @@ test('the office: Claude and agents in their rooms, walking when they move', asy
   // As a plain image the desktop app shows its first frame only: the walks and strolls need the frame.
   expect((await ui.findAll({ type: 'Svg' })).some((f: any) => f.props?.isInteractive === true)).toBe(true)
   expect(svg).toContain('>Explo…<')
-  expect(svg).not.toContain('<animateMotion')
+  // Everyone wanders; nobody is walking between rooms yet.
+  expect(svg).not.toMatch(/<animateMotion [^>]*fill="freeze"/)
   await ui.unmount()
 
   // The main session takes a turn: Claude walks from the waiting room to work.
@@ -240,7 +243,7 @@ test('the office: Claude and agents in their rooms, walking when they move', asy
   const ui2 = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const svg2 = (await ui2.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').filter((src: string) => src.includes('問題対応中')).pop() ?? ''
   // Through the door between the break room and the work room.
-  expect(svg2).toContain('<animateMotion')
+  expect(svg2).toMatch(/<animateMotion [^>]*fill="freeze"/)
   expect(svg2).toContain('L140 168 L140 140')
   // Timed from the clock, so a redraw resumes the walk rather than starting it over.
   expect(svg2).toMatch(/<animateMotion [^>]*begin="-?[0-9.]+s"/)
@@ -297,27 +300,21 @@ test('a finished agent walks to the break room; the others stay put', async ($, 
     return src
   }
   const before = await svgOf()
-  // The spot a dog stands on: the nearest plain translate before its name.
-  const spotOf = (svg: string, name: string) => {
-    let at = svg.indexOf(`>${name}<`)
-    while (at > 0) {
-      const open = svg.lastIndexOf('<g transform="translate(', at)
-      if (open < 0) return undefined
-      const close = svg.indexOf(')', open)
-      // The dog's own spot, not its sprite's offset (which goes on with a scale).
-      if (svg.startsWith(')">', close)) return svg.slice(open + 24, close)
-      at = open - 1
-    }
-    return undefined
+  // A dog's round about its room: the repeating motion path just before its name.
+  const roundOf = (svg: string, name: string) => {
+    const at = svg.indexOf(`>${name}<`)
+    const open = svg.lastIndexOf('<animateMotion path="', at)
+    const tag = svg.slice(open, svg.indexOf('/>', open))
+    return tag.includes('repeatCount="indefinite"') ? tag.slice(21, tag.indexOf('"', 21)) : undefined
   }
-  const spotOfTwo = spotOf(before, 'Two')
-  expect(spotOfTwo).toBeTruthy()
+  const roundOfTwo = roundOf(before, 'Two')
+  expect(roundOfTwo).toBeTruthy()
   agents[0].status = 'completed'
   await $.prompt.submit({ text: 'go' } as never)
   const after = await svgOf()
   // One walks off and lies down on arrival; Two keeps its spot, no walk.
   expect(after).toMatch(/<set attributeName="opacity" to="1" begin="[0-9.]+s" fill="freeze"\/>/)
-  expect(after).toContain(`<g transform="translate(${spotOfTwo})">`)
+  expect(roundOf(after, 'Two')).toBe(roundOfTwo)
 })
 
 test('the office drawing stays the same between changes, so its frame is not reloaded', async ($, on) => {
@@ -381,5 +378,27 @@ test('the swap shows the new drawing and hides the old one', async ($, on) => {
   const newest = frames.filter((s: string) => s.includes('>Swapp…<') && s.includes('#dogS')).pop()
   expect(newest).toBeTruthy()
   expect(frames.indexOf(newest!)).toBe(shown[0] === 'office-a' ? 0 : 1)
+  await ui.unmount()
+})
+
+test('a dog sets off from where its wander has taken it, not from its spot', async ($, on) => {
+  const agents: any[] = [{ id: 'w1', name: 'Wanda', label: 'x', type: 'x', status: 'running', tokenCount: 1 }]
+  engine(on, { mcpWorks: true, agents })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.turn.complete({ turnId: 't', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' } as never)
+  // Seven seconds of wandering about the work room, then the work is done.
+  clockNow += 7000
+  agents[0].status = 'completed'
+  await $.turn.complete({ turnId: 't2', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' } as never)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').filter((s: string) => s.includes('>Wanda<')).pop() ?? ''
+  const at = svg.indexOf('>Wanda<')
+  const walk = svg.slice(svg.lastIndexOf('<animateMotion path="M', svg.lastIndexOf('fill="freeze"', at)), at)
+  const start = walk.match(/path="M(-?[0-9.]+) (-?[0-9.]+)/)
+  expect(start).toBeTruthy()
+  // Not the seat it was given (the work room's spots are at y 82 and 126, x 40 or 144)...
+  expect(['40 82', '144 82', '40 126', '144 126']).not.toContain(`${start![1]} ${start![2]}`)
+  // ...and out through the door to the break room below.
+  expect(walk).toContain('L140 140 L140 168')
   await ui.unmount()
 })

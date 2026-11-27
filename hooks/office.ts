@@ -67,26 +67,113 @@ function bedSpot(j: number): { x: number; y: number } {
 
 type Who = { id: string; name: string; status: string; isMain?: boolean }
 
-export type Move = { fx: number; fy: number; x: number; y: number; at: number }
-// How long a walk to another room stays in the drawing, so a redraw right after keeps it.
-const WALK_MS = 3800
-const WALK_S = 3.2
+type Pt = [number, number]
 
-// Seats everyone, and gives each who changed spot since `prev` the spot it walks from.
-export function layoutOffice(
-  people: Who[],
-  prev: Map<string, { x: number; y: number }>,
-  moves: Map<string, Move>,
-  now: number,
-  seats: Map<string, number> = new Map(),
-): OfficeMember[] {
+// Where each dog is and since when: its room and spot, the moment its wander there
+// began, and the walk that brought it, while that lasts.
+export type Track = { room: Room; spot: Pt; epoch: number; walk?: { pts: Pt[]; at: number; dur: number } }
+
+// How fast dogs go, in drawing units a second: walking between rooms, and about a room.
+const WALK_SPEED = 55
+const WANDER: Record<Room, { rx: number; ry: number; speed: number; trot: string }> = {
+  work: { rx: 46, ry: 26, speed: 16, trot: '0.32s' },
+  approval: { rx: 12, ry: 6, speed: 6, trot: '0.5s' },
+  rest: { rx: 0, ry: 0, speed: 1, trot: '' },
+  trouble: { rx: 48, ry: 28, speed: 42, trot: '0.18s' },
+}
+
+// Room floor a dog's feet may stand on (clear of the furniture along the top).
+function floor(room: Room): { x0: number; x1: number; y0: number; y1: number } {
+  const r = ROOMS.find(one => one.id === room)!
+  return { x0: r.x + 30, x1: r.x + ROOM_W - 30, y0: r.y + 62, y1: r.y + 140 }
+}
+
+// Each dog's round about its spot: four points, the same for that dog in that room every time.
+function loopFor(room: Room, id: string, spot: Pt): Pt[] {
+  const w = WANDER[room]
+  if (!w.rx) return [spot]
+  const f = floor(room)
+  let h = seed(`${room}:${id}`)
+  const rnd = () => ((h = (h * 1103515245 + 12345) >>> 0) / 0xffffffff)
+  const pts: Pt[] = [spot]
+  for (let i = 1; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + (rnd() - 0.5) * 1.2
+    const x = Math.round(Math.min(f.x1, Math.max(f.x0, spot[0] + Math.cos(a) * w.rx * (0.6 + rnd() * 0.4))))
+    const y = Math.round(Math.min(f.y1, Math.max(f.y0, spot[1] + Math.sin(a) * w.ry * (0.6 + rnd() * 0.4))))
+    pts.push([x, y])
+  }
+  return pts
+}
+
+function dist(a: Pt, b: Pt): number {
+  return Math.hypot(b[0] - a[0], b[1] - a[1])
+}
+
+function length(pts: Pt[], closed = false): number {
+  let n = 0
+  for (let i = 1; i < pts.length; i++) n += dist(pts[i - 1]!, pts[i]!)
+  return closed && pts.length > 1 ? n + dist(pts[pts.length - 1]!, pts[0]!) : n
+}
+
+// The point `d` along a path (closed: around and around).
+function along(pts: Pt[], d: number, closed = false): Pt {
+  if (pts.length === 1) return pts[0]!
+  const segs: [Pt, Pt][] = []
+  for (let i = 1; i < pts.length; i++) segs.push([pts[i - 1]!, pts[i]!])
+  if (closed) segs.push([pts[pts.length - 1]!, pts[0]!])
+  const total = segs.reduce((n, [a, b]) => n + dist(a, b), 0)
+  let left = closed ? ((d % total) + total) % total : Math.max(0, Math.min(total, d))
+  for (const [a, b] of segs) {
+    const l = dist(a, b)
+    if (left <= l) return l ? [a[0] + ((b[0] - a[0]) * left) / l, a[1] + ((b[1] - a[1]) * left) / l] : a
+    left -= l
+  }
+  return segs[segs.length - 1]![1]
+}
+
+// Where a dog is at `now`: on its walk, or on its round, or lying on its spot.
+function positionOf(t: Track, id: string, now: number): Pt {
+  if (t.walk && now < t.walk.at + t.walk.dur * 1000) return along(t.walk.pts, ((now - t.walk.at) / 1000) * WALK_SPEED)
+  const loop = loopFor(t.room, id, t.spot)
+  return along(loop, Math.max(0, (now - t.epoch) / 1000) * WANDER[t.room].speed, true)
+}
+
+function roomAt(x: number, y: number): (typeof ROOMS)[number] | undefined {
+  return ROOMS.find(r => x >= r.x && x < r.x + ROOM_W && y >= r.y + 4 && y < r.y + 154)
+}
+
+// The rooms on the way from one to another: next door, or across by way of a neighbour.
+function route(from: Room, to: Room): Room[] {
+  if (from === to) return [from]
+  const next = (r: Room) => DOORS.flatMap(d => (d.a === r ? [d.b] : d.b === r ? [d.a] : []))
+  if (next(from).includes(to)) return [from, to]
+  const via = next(from).find(r => next(r).includes(to))
+  return via ? [from, via, to] : [from, to]
+}
+
+// Through a door from one room into the next: a step either side of it.
+function doorSteps(from: Room, to: Room): Pt[] {
+  const d = DOORS.find(one => (one.a === from && one.b === to) || (one.a === to && one.b === from))
+  if (!d) return []
+  const r = ROOMS.find(one => one.id === from)!
+  const sign = d.isVertical ? (r.x < d.x ? -1 : 1) : r.y + 4 < d.y ? -1 : 1
+  return d.isVertical
+    ? [[d.x + sign * 14, d.y], [d.x - sign * 14, d.y]]
+    : [[d.x, d.y + sign * 14], [d.x, d.y - sign * 14]]
+}
+
+// Seats everyone and keeps each dog's track: a dog that changes room or spot walks from
+// wherever it is right now, through the doors on the way, to the start of its new round.
+export function layoutOffice(people: Who[], tracks: Map<string, Track>, now: number, seats: Map<string, number> = new Map()): OfficeMember[] {
   const byRoom: Record<Room, Who[]> = { work: [], approval: [], rest: [], trouble: [] }
   for (const p of people) byRoom[roomOf(p.status)].push(p)
-  const out: OfficeMember[] = []
-  const seated: { p: Who; room: Room; at: { x: number; y: number } }[] = []
+  const seated: { p: Who; room: Room; at: Pt }[] = []
   for (const room of ROOM_IDS) {
     const cap = room === 'rest' ? BED_SPOTS : PER_ROOM
-    const spot = room === 'rest' ? bedSpot : (i: number) => slot(room, i)
+    const spot = (i: number): Pt => {
+      const s = room === 'rest' ? bedSpot(i) : slot(room, i)
+      return [s.x, s.y]
+    }
     const here = byRoom[room]
     const key = (p: Who) => `${room}:${p.id}`
     // Forget the seats of those who left this room.
@@ -106,27 +193,37 @@ export function layoutOffice(
       if (i !== undefined && i < cap) seated.push({ p, room, at: spot(i) })
     }
   }
-  {
-    seated.forEach(({ p, room, at }) => {
-      const { x, y } = at
-      const was = prev.get(p.id)
-      if (was && (was.x !== x || was.y !== y)) moves.set(p.id, { fx: was.x, fy: was.y, x, y, at: now })
-      const mv = moves.get(p.id)
-      const walking = mv && mv.x === x && mv.y === y && now - mv.at < WALK_MS ? mv : undefined
-      if (mv && !walking) moves.delete(p.id)
-      out.push({
-        id: p.id,
-        name: p.name,
-        status: p.status,
-        room,
-        x,
-        y,
-        isMain: p.isMain,
-        ...(walking ? { fx: walking.fx, fy: walking.fy, walkAt: walking.at } : {}),
-      })
-    })
-  }
-  return out
+  const present = new Set(seated.map(s => s.p.id))
+  for (const id of [...tracks.keys()]) if (!present.has(id)) tracks.delete(id)
+  return seated.map(({ p, room, at }) => {
+    let t = tracks.get(p.id)
+    if (!t) {
+      t = { room, spot: at, epoch: now }
+      tracks.set(p.id, t)
+    } else if (t.room !== room || t.spot[0] !== at[0] || t.spot[1] !== at[1]) {
+      const from = positionOf(t, p.id, now)
+      const fromRoom = roomAt(from[0], from[1])?.id ?? t.room
+      const rooms = route(fromRoom, room)
+      const pts: Pt[] = [from]
+      for (let i = 0; i + 1 < rooms.length; i++) pts.push(...doorSteps(rooms[i]!, rooms[i + 1]!))
+      pts.push(loopFor(room, p.id, at)[0]!)
+      const dur = Math.max(0.6, length(pts) / WALK_SPEED)
+      t = { room, spot: at, epoch: now + dur * 1000, walk: { pts, at: now, dur } }
+      tracks.set(p.id, t)
+    }
+    if (t.walk && now >= t.walk.at + t.walk.dur * 1000) t.walk = undefined
+    return {
+      id: p.id,
+      name: p.name,
+      status: p.status,
+      room,
+      x: at[0],
+      y: at[1],
+      isMain: p.isMain,
+      epoch: t.epoch,
+      ...(t.walk ? { walk: { pts: t.walk.pts.map(([x, y]) => [Math.round(x), Math.round(y)] as Pt), at: t.walk.at, dur: t.walk.dur } } : {}),
+    }
+  })
 }
 
 function esc(text: string): string {
@@ -286,107 +383,84 @@ function trotting(collar: string, trot: string): string {
   )
 }
 
-// How each room moves its dogs about: a stroll out and back, with stops.
-type Pace = { dx: number; dur: number; keyTimes: string; values: (dx: number) => string; trot: string }
-const PACES: Record<Room, Pace> = {
-  // Desk to desk: walk over, work a while, walk back, work again.
-  work: { dx: 26, dur: 9, keyTimes: '0;0.15;0.5;0.65;1', values: dx => `0 0;${dx} 0;${dx} 0;0 0;0 0`, trot: '0.3s' },
-  // An easy stroll.
-  rest: { dx: 28, dur: 12, keyTimes: '0;0.4;0.5;0.9;1', values: dx => `0 0;${dx} 0;${dx} 0;0 0;0 0`, trot: '0.45s' },
-  // Fidgeting by the counter.
-  approval: { dx: 14, dur: 5, keyTimes: '0;0.5;1', values: dx => `0 0;${dx} 0;0 0`, trot: '0.5s' },
-  // Back and forth in a hurry.
-  trouble: { dx: 30, dur: 2.2, keyTimes: '0;0.5;1', values: dx => `0 0;${dx} 0;0 0`, trot: '0.18s' },
+function pathD(pts: Pt[], closed = false): string {
+  return pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ') + (closed ? ' Z' : '')
 }
 
-function roomAt(x: number, y: number): (typeof ROOMS)[number] | undefined {
-  return ROOMS.find(r => x >= r.x && x < r.x + ROOM_W && y >= r.y + 4 && y < r.y + 154)
-}
-
-// The rooms on the way from one to another: next door, or across by way of a neighbour.
-function route(from: Room, to: Room): Room[] {
-  if (from === to) return [from]
-  const next = (r: Room) => DOORS.flatMap(d => (d.a === r ? [d.b] : d.b === r ? [d.a] : []))
-  if (next(from).includes(to)) return [from, to]
-  const via = next(from).find(r => next(r).includes(to))
-  return via ? [from, via, to] : [from, to]
-}
-
-// Through a door from one room into the next: a step either side of it.
-function doorSteps(from: Room, to: Room): string {
-  const d = DOORS.find(one => (one.a === from && one.b === to) || (one.a === to && one.b === from))
-  if (!d) return ''
-  const r = ROOMS.find(one => one.id === from)!
-  const sign = d.isVertical ? (r.x < d.x ? -1 : 1) : r.y + 4 < d.y ? -1 : 1
-  return d.isVertical
-    ? ` L${d.x + sign * 14} ${d.y} L${d.x - sign * 14} ${d.y}`
-    : ` L${d.x} ${d.y + sign * 14} L${d.x} ${d.y - sign * 14}`
-}
-
-function walkPath(fx: number, fy: number, x: number, y: number): string {
-  const from = roomAt(fx, fy)
-  const to = roomAt(x, y)
-  if (!from || !to) return `M${fx} ${fy} L${x} ${y}`
-  const rooms = route(from.id, to.id)
-  let path = `M${fx} ${fy}`
-  for (let i = 0; i + 1 < rooms.length; i++) path += doorSteps(rooms[i]!, rooms[i + 1]!)
-  return `${path} L${x} ${y}`
+// Facing along a path: right on a leg that heads right, left on one that heads left,
+// switched at the moment each leg begins (the motion is paced: even speed throughout).
+function facing(pts: Pt[], closed: boolean, timing: string): string {
+  const legs: [Pt, Pt][] = []
+  for (let i = 1; i < pts.length; i++) legs.push([pts[i - 1]!, pts[i]!])
+  if (closed && pts.length > 1) legs.push([pts[pts.length - 1]!, pts[0]!])
+  const total = legs.reduce((n, [a, b]) => n + dist(a, b), 0)
+  if (!total) return ''
+  let at = 0
+  let face = 1
+  const values: string[] = []
+  const times: string[] = []
+  for (const [a, b] of legs) {
+    if (b[0] !== a[0]) face = b[0] > a[0] ? 1 : -1
+    values.push(`${face} 1`)
+    times.push((at / total).toFixed(4))
+    at += dist(a, b)
+  }
+  return `<animateTransform attributeName="transform" type="scale" calcMode="discrete" values="${values.join(';')}" keyTimes="${times.join(';')}" ${timing}/>`
 }
 
 // Animations begin at a time worked out from the clock (negative: already under way), so a
 // redraw carries on where the last one was instead of starting over.
 function figure(m: OfficeMember, now: number): string {
   const collar = m.isMain ? MAIN_HEX : STATUS_HEX[m.status] ?? GRAY
-  const walking = m.fx !== undefined && m.fy !== undefined
-  const asleep = m.room === 'rest' && !walking
-  // Walking into the break room: it lies down the moment it gets there.
-  const liesDownOnArrival = m.room === 'rest' && walking
-  const pace = PACES[m.room]
-  const dx = m.room === 'rest' ? 0 : pace.dx
-  const dur = pace.dur + (seed(m.id) % 5) / 2
-  const walked = walking ? (now - (m.walkAt ?? now)) / 1000 : 0
-  const begin = walking ? `${(WALK_S - walked).toFixed(2)}s` : `${(-(((now / 1000) + (seed(m.id) % 20) / 10) % dur)).toFixed(2)}s`
+  const walk = m.walk
+  const wander = WANDER[m.room]
+  const loop = loopFor(m.room, m.id, [m.x, m.y])
+  const loopDur = length(loop, true) / wander.speed
+  const resting = m.room === 'rest'
+  const s = (n: number) => `${n.toFixed(2)}s`
 
-  // Walking over through the corridor, facing the way it heads overall.
-  const place = walking
-    ? `<g><animateMotion path="${walkPath(m.fx!, m.fy!, m.x, m.y)}" dur="${WALK_S}s" begin="${(-walked).toFixed(2)}s" fill="freeze"/>`
-    : `<g transform="translate(${m.x} ${m.y})">`
-  const walkFacing = walking && m.fx! > m.x ? -1 : 1
-  // Strolling about its spot, turning at each end.
-  const stroll = dx
-    ? `<animateTransform attributeName="transform" type="translate" values="${pace.values(dx)}" keyTimes="${pace.keyTimes}" dur="${dur}s" begin="${begin}" repeatCount="indefinite"/>`
-    : ''
-  const half = pace.keyTimes.split(';').length === 3 ? '0;0.5' : '0;0.45'
-  const turn = dx
-    ? `<animateTransform attributeName="transform" type="scale" values="1 1;-1 1" keyTimes="${half}" calcMode="discrete" dur="${dur}s" begin="${begin}" repeatCount="indefinite"/>`
-    : ''
+  // Moving: the walk here (from wherever it was), then its round about the room.
+  let motion = ''
+  let turn = ''
+  if (walk) {
+    const elapsed = (now - walk.at) / 1000
+    motion += `<animateMotion path="${pathD(walk.pts)}" dur="${s(walk.dur)}" begin="${s(-elapsed)}" fill="freeze"/>`
+    turn += facing(walk.pts, false, `dur="${s(walk.dur)}" begin="${s(-elapsed)}" fill="freeze"`)
+  }
+  const roundBegin = walk ? s((m.epoch - now) / 1000) : s(-(((now - m.epoch) / 1000) % (loopDur || 1)))
+  if (!resting && loopDur > 0) {
+    motion += `<animateMotion path="${pathD(loop, true)}" dur="${s(loopDur)}" begin="${roundBegin}" repeatCount="indefinite"/>`
+    turn += facing(loop, true, `dur="${s(loopDur)}" begin="${roundBegin}" repeatCount="indefinite"`)
+  }
+  const place = motion ? `<g>${motion}` : `<g transform="translate(${m.x} ${m.y})">`
 
   const lying = `<g transform="translate(${-23 * DOG_SCALE} ${-20 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges"><use href="#dogS"/></g>`
-  const standing = `<g transform="translate(${-23 * DOG_SCALE} ${-22 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${trotting(collar, walking || dx ? pace.trot : '')}</g>`
-  const arrive = `${Math.max(0, WALK_S - walked).toFixed(2)}s`
-  const sprite = asleep
-    ? lying
-    : liesDownOnArrival
+  const standing = `<g transform="translate(${-23 * DOG_SCALE} ${-22 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${trotting(collar, walk || !resting ? wander.trot || '0.3s' : '')}</g>`
+  // Walking into the break room: it lies down the moment it gets there.
+  const arrive = roundBegin
+  const sprite = resting
+    ? walk
       ? `<g>${standing}<set attributeName="opacity" to="0" begin="${arrive}" fill="freeze"/></g><g opacity="0">${lying}<set attributeName="opacity" to="1" begin="${arrive}" fill="freeze"/></g>`
-      : standing
+      : lying
+    : standing
 
   const above =
     m.room === 'approval'
       ? `<text x="12" y="-26" font-size="13" font-weight="bold" fill="#a371f7" text-anchor="middle">?<animate attributeName="opacity" values="1;0.3;1" dur="1.2s" repeatCount="indefinite"/></text>`
       : m.room === 'trouble'
         ? `<text x="12" y="-26" font-size="14" font-weight="bold" fill="#f85149" text-anchor="middle">!<animate attributeName="opacity" values="1;0.2;1" dur="0.6s" repeatCount="indefinite"/></text>`
-        : asleep || liesDownOnArrival
-          ? `<text x="20" y="-10" font-size="11" fill="${GRAY}" opacity="0">z<animate attributeName="opacity" values="0;1;0" dur="2s" begin="${asleep ? '0s' : arrive}" repeatCount="indefinite"/></text>`
+        : resting
+          ? `<text x="20" y="-10" font-size="11" fill="${GRAY}" opacity="0">z<animate attributeName="opacity" values="0;1;0" dur="2s" begin="${walk ? arrive : '0s'}" repeatCount="indefinite"/></text>`
           : ''
+  const shadow = resting && !walk ? '' : `<ellipse cx="0" cy="4" rx="22" ry="2.2" fill="#000" opacity="0.18">${resting ? `<set attributeName="opacity" to="0" begin="${arrive}" fill="freeze"/>` : ''}</ellipse>`
 
   return [
     place,
-    `<g>${stroll}`,
-    asleep ? '' : `<ellipse cx="0" cy="4" rx="22" ry="2.2" fill="#000" opacity="0.18">${liesDownOnArrival ? `<set attributeName="opacity" to="0" begin="${arrive}" fill="freeze"/>` : ''}</ellipse>`,
-    `<g transform="scale(${walkFacing} 1)">${turn}${sprite}</g>`,
+    shadow,
+    `<g>${turn}${sprite}</g>`,
     above,
-    `<text x="0" y="${asleep ? 22 : 16}" font-size="10.5" text-anchor="middle" fill="${GRAY}">${esc(m.isMain ? 'Claude' : short(m.name))}</text>`,
-    '</g></g>',
+    `<text x="0" y="${resting && !walk ? 22 : 16}" font-size="10.5" text-anchor="middle" fill="${GRAY}">${esc(m.isMain ? 'Claude' : short(m.name))}</text>`,
+    '</g>',
   ].join('')
 }
 

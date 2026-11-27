@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
 import { layoutOffice, officeSvg, roomOf } from './office'
-import type { Move } from './office'
+import type { Track } from './office'
 import type { OfficeMember, AgentRowData, CacheInfo, PlanWindow, Snapshot, TurnDelta, TurnRecord } from '../types'
 
 const PANE = 'session-monitor'
@@ -48,8 +48,8 @@ let mainTrouble = false
 // Tool calls put to the person (an ask, a question), by call id: who waits on each.
 const approvals = new Map<string, string>()
 const waitingOn = (who: string) => [...approvals.values()].includes(who)
-let officePrev = new Map<string, { x: number; y: number }>()
-const officeMoves = new Map<string, Move>()
+// Each dog's track: its room, spot, round and any walk under way.
+const officeTracks = new Map<string, Track>()
 // Each dog's spot in its room, kept while it stays there.
 const officeSeats = new Map<string, number>()
 // The office drawing only changes when someone moves or changes state: the time it last
@@ -261,11 +261,10 @@ async function refresh($: EngineInterface, withMcp: boolean): Promise<Snapshot> 
     { id: 'main', name: 'Claude', status: waitingOn('main') ? 'approval' : mainBusy ? 'running' : mainTrouble ? 'failed' : 'idle', isMain: true },
     ...[...s.agents].reverse().map(a => ({ id: a.id, name: a.name, status: waitingOn(a.id) ? 'approval' : a.status })),
   ]
-  s.office = layoutOffice(people, officePrev, officeMoves, s.updatedAt, officeSeats)
-  officePrev = new Map(s.office.map(m => [m.id, { x: m.x, y: m.y }]))
+  s.office = layoutOffice(people, officeTracks, s.updatedAt, officeSeats)
   s.officeCounts = { work: 0, approval: 0, rest: 0, trouble: 0 }
   for (const p of people) s.officeCounts[roomOf(p.status)] += 1
-  const key = JSON.stringify([s.office.map(m => [m.id, m.status, m.x, m.y, m.fx, m.fy]), s.officeCounts])
+  const key = JSON.stringify([s.office.map(m => [m.id, m.status, m.x, m.y, m.epoch]), s.officeCounts])
   if (key !== officeKey) {
     officeKey = key
     officeAt = s.updatedAt
