@@ -6,23 +6,30 @@ import type { OfficeMember } from '../types'
 export type Room = 'work' | 'approval' | 'rest' | 'trouble'
 export const ROOM_IDS: Room[] = ['work', 'approval', 'rest', 'trouble']
 
-// Two by two; each room drawn in its own frame, its top at y 4.
+// One house, two rooms by two, sharing their walls; each room drawn in its own
+// frame, its top at y 4.
 const ROOMS: { id: Room; label: string; x: number; y: number }[] = [
   { id: 'work', label: '作業中', x: 4, y: 0 },
-  { id: 'approval', label: '承認待ち', x: 184, y: 0 },
-  { id: 'rest', label: '休憩中', x: 4, y: 172 },
-  { id: 'trouble', label: '問題対応中', x: 184, y: 172 },
+  { id: 'approval', label: '承認待ち', x: 180, y: 0 },
+  { id: 'rest', label: '休憩中', x: 4, y: 150 },
+  { id: 'trouble', label: '問題対応中', x: 180, y: 150 },
 ]
-const ROOM_W = 172
+const ROOM_W = 176
 // How much wider the rooms are than the 112 the furniture was laid out in.
 const WIDE = ROOM_W - 112
 const PER_ROOM = 4
 const FLOOR_Y = 50
-// The corridor between the two rows, and each room's door onto it (x within the room).
-const CORRIDOR_Y = 150
-const CORRIDOR_H = 26
-const DOOR_W = 22
-const DOOR_X: Record<Room, number> = { work: 128, approval: 44, rest: 128, trouble: 44 }
+// The inner walls, and a door in each between two neighbouring rooms.
+const WALL_X = 180
+const WALL_Y = 154
+const DOOR_W = 24
+type Door = { a: Room; b: Room; x: number; y: number; isVertical: boolean }
+const DOORS: Door[] = [
+  { a: 'work', b: 'approval', x: WALL_X, y: 118, isVertical: true },
+  { a: 'rest', b: 'trouble', x: WALL_X, y: 268, isVertical: true },
+  { a: 'work', b: 'rest', x: 140, y: WALL_Y, isVertical: false },
+  { a: 'approval', b: 'trouble', x: 220, y: WALL_Y, isVertical: false },
+]
 
 const GRAY = '#8b919c'
 const STATUS_HEX: Record<string, string> = {
@@ -128,7 +135,7 @@ function seed(id: string): number {
 
 // ---- The dog, after the person's pixel art: outlined, a smiling open mouth, brown
 // eyes with a shine, long dark ears, tan brows, chest and paws, and a starry diaper.
-// Facing right, 28 wide.
+// Side on, facing right, 32 wide, slim and long: the back rises smoothly into the neck, the ear hangs over it.
 const DOG_PAL: Record<string, string> = {
   O: '#2a1812',
   B: '#7a4426',
@@ -144,38 +151,39 @@ const DOG_PAL: Record<string, string> = {
   S: '#7fb2e6',
 }
 const DOG_BODY = [
-  '...................OOOO.....',
-  '..................OBBBBO....',
-  '................OOBTBBTBO...',
-  '...............OEEBBWYBBBO..',
-  '..OO..........OEEEBBYYBBBBO.',
-  '.OFFO........OEEEEBBBBBTTNNO',
-  'OFFMO........OEEEEOBBTTPPPO.',
-  'OFMBOOOOOOOOOOEEEEOBTTTTOO..',
-  '.OBBBBMBBBBBBCCEEEOTTTTO....',
-  '.OUUUUBBBBMBBBBOEEOTTTO.....',
-  '.OUSUUBBBBBBBBBBOEFOBO......',
-  '.OUUUSBBBBBBBBBBBOFOO.......',
-  '..OUUUOOOOOOOOOOOOO.........',
+  '....................OOOO........',
+  '...................OBBBBOO......',
+  '..................OBBTBBBBO.....',
+  '.................OEEBBBWYBO.....',
+  '................OEFEEBBBYYBOO...',
+  '...............OEFEFEBBBBBTTNO..',
+  '..............OEEFEFEOBBBTTPPO..',
+  '....OO.......OBEEFEFOOBTTTTOO...',
+  '...OFFO...OOOBBEEFECCTTTO.......',
+  '...OFMOOOOBBBBBBEEFOTTTO........',
+  '...OUUUUBBBBMBBBBBBBTTO.........',
+  '...OUSUUSBBBBBBBBBBBBO..........',
+  '....OUUUOOOOOOOOOOOOO...........',
 ]
 const DOG_LEGS_A = [
-  '...OTTO......OTTO...........',
-  '...OOOO......OOOO...........',
+  '....OTTO..........OTTO..........',
+  '....OOOO..........OOOO..........',
 ]
 const DOG_LEGS_B = [
-  '..OTTO.......OTTO...........',
-  '..OOOO........OOOO..........',
+  '...OTTO..........OTTO...........',
+  '...OOOO............OOOO.........',
 ]
 // Asleep: lying flat, eyes shut, the ear over the cheek, paws out in front.
 const DOG_SLEEP = [
-  '..........OOOOOOOO..........',
-  '.OO.....OOBBBBBBBBOOO.......',
-  'OFFO..OOBBBBMBBBBBOEEOOO....',
-  'OFMBOOBBBBBBBBBBBOEEEEBBOO..',
-  '.OUUUUBBBBBMBBBBOEEEFBOOBBOO',
-  '.OUSUUBBBBBBBBBOEEEFFBTTTTNO',
-  '.OUUUSBBBBBBBOTTOEFFOOTTTTO.',
-  '..OOOOOOOOOOOTTTTOOOOOOOOO..',
+  '..............OOOOOO............',
+  '..........OOOOBBBBBBOO..........',
+  '.OO.....OOBBBBBBBBBBBBOO........',
+  'OFFO..OOBBBBMBBBBBBOEEEBOOO.....',
+  'OFMBOOBBBBBBBBBBBBOEEFEBBBBOO...',
+  '.OUUUUBBBBBMBBBBBOEEFFEBTTTTNO..',
+  '.OUSUUBBBBBBBBBBOEEFFEOOTTTTO...',
+  '.OUUUSBBBBBBBOTTOEFFOOOOOOOO....',
+  '..OOOOOOOOOOOTTTTOOOO...........',
 ]
 const DOG_SCALE = 1.8
 
@@ -215,27 +223,36 @@ const PACES: Record<Room, Pace> = {
 }
 
 function roomAt(x: number, y: number): (typeof ROOMS)[number] | undefined {
-  return ROOMS.find(r => x >= r.x && x <= r.x + ROOM_W && y >= r.y && y <= r.y + 154)
+  return ROOMS.find(r => x >= r.x && x < r.x + ROOM_W && y >= r.y + 4 && y < r.y + 154)
 }
 
-// A room's door: the spot just inside it, and the one out in the corridor.
-function door(r: (typeof ROOMS)[number]): { x: number; inY: number; outY: number } {
-  const isTop = r.y < CORRIDOR_Y
-  return {
-    x: r.x + DOOR_X[r.id],
-    inY: isTop ? r.y + 136 : r.y + 62,
-    outY: CORRIDOR_Y + CORRIDOR_H / 2,
-  }
+// The rooms on the way from one to another: next door, or across by way of a neighbour.
+function route(from: Room, to: Room): Room[] {
+  if (from === to) return [from]
+  const next = (r: Room) => DOORS.flatMap(d => (d.a === r ? [d.b] : d.b === r ? [d.a] : []))
+  if (next(from).includes(to)) return [from, to]
+  const via = next(from).find(r => next(r).includes(to))
+  return via ? [from, via, to] : [from, to]
 }
 
-// The way from one spot to another: out of its room's door, along the corridor, in at the other.
+// Through a door from one room into the next: a step either side of it.
+function doorSteps(from: Room, to: Room): string {
+  const d = DOORS.find(one => (one.a === from && one.b === to) || (one.a === to && one.b === from))
+  if (!d) return ''
+  const r = ROOMS.find(one => one.id === from)!
+  const sign = d.isVertical ? (r.x < d.x ? -1 : 1) : r.y + 4 < d.y ? -1 : 1
+  const [ax, ay, bx, by] = d.isVertical ? [d.x + sign * 12, d.y, d.x - sign * 12, d.y] : [d.x, d.y + sign * 12, d.x, d.y - sign * 12]
+  return ` L${ax} ${ay} L${bx} ${by}`
+}
+
 function walkPath(fx: number, fy: number, x: number, y: number): string {
   const from = roomAt(fx, fy)
   const to = roomAt(x, y)
-  if (!from || !to || from.id === to.id) return `M${fx} ${fy} L${x} ${y}`
-  const a = door(from)
-  const b = door(to)
-  return `M${fx} ${fy} L${a.x} ${a.inY} L${a.x} ${a.outY} L${b.x} ${b.outY} L${b.x} ${b.inY} L${x} ${y}`
+  if (!from || !to) return `M${fx} ${fy} L${x} ${y}`
+  const rooms = route(from.id, to.id)
+  let path = `M${fx} ${fy}`
+  for (let i = 0; i + 1 < rooms.length; i++) path += doorSteps(rooms[i]!, rooms[i + 1]!)
+  return `${path} L${x} ${y}`
 }
 
 function figure(m: OfficeMember): string {
@@ -262,8 +279,8 @@ function figure(m: OfficeMember): string {
     : ''
 
   const sprite = asleep
-    ? `<g transform="translate(${-14 * DOG_SCALE} ${-5 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${pixels(DOG_SLEEP, 0, collar)}</g>`
-    : `<g transform="translate(${-14 * DOG_SCALE} ${-11 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${pixels(DOG_BODY, 0, collar)}${legs(collar, walking || dx ? pace.trot : '')}</g>`
+    ? `<g transform="translate(${-16 * DOG_SCALE} ${-6 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${pixels(DOG_SLEEP, 0, collar)}</g>`
+    : `<g transform="translate(${-16 * DOG_SCALE} ${-11 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${pixels(DOG_BODY, 0, collar)}${legs(collar, walking || dx ? pace.trot : '')}</g>`
 
   const above =
     m.room === 'approval'
@@ -338,8 +355,8 @@ function restRoom(x: number): string {
     `<rect x="${x + 7}" y="${BED_Y + 2}" width="${98 + WIDE}" height="8" rx="4" fill="#e0a8a8"/>` +
     px(x + 4 + (104 + WIDE) / 3, BED_Y + 1, 1, 18, '#b57878', ' opacity="0.6"') +
     px(x + 4 + ((104 + WIDE) * 2) / 3, BED_Y + 1, 1, 18, '#b57878', ' opacity="0.6"')
-  const bowl = px(x + 146, FLOOR_Y - 2, 10, 3, '#d97757') + px(x + 147, FLOOR_Y - 3, 8, 1, '#8a5a3a')
-  return window + shelf + cushion + bowl + plant(x + 158, FLOOR_Y - 14)
+  const bowl = px(x + 102, FLOOR_Y - 2, 10, 3, '#d97757') + px(x + 103, FLOOR_Y - 3, 8, 1, '#8a5a3a')
+  return window + shelf + cushion + bowl + plant(x + 160, FLOOR_Y - 14)
 }
 
 function troubleRoom(x: number): string {
@@ -397,8 +414,7 @@ export function officeSvg(members: OfficeMember[], counts: Record<Room, number>)
     const extra = counts[r.id] - members.filter(m => m.room === r.id).length
     return [
       `<g transform="translate(${r.x} ${r.y})">`,
-      `<rect x="0" y="4" width="${ROOM_W}" height="146" rx="8" fill="none" stroke="${GRAY}" stroke-opacity="0.45"/>`,
-      `<line x1="1" y1="${FLOOR_Y + 1}" x2="${ROOM_W - 1}" y2="${FLOOR_Y + 1}" stroke="${GRAY}" stroke-opacity="0.3"/>`,
+      `<line x1="2" y1="${FLOOR_Y + 1}" x2="${ROOM_W - 2}" y2="${FLOOR_Y + 1}" stroke="${GRAY}" stroke-opacity="0.3"/>`,
       `<text x="9" y="18" font-size="11" fill="${GRAY}">${r.label}</text>`,
       `<text x="${ROOM_W - 9}" y="18" font-size="11" fill="${GRAY}" text-anchor="end">${counts[r.id]}</text>`,
       `<g shape-rendering="crispEdges">${FURNISH[r.id](0)}</g>`,
@@ -406,19 +422,28 @@ export function officeSvg(members: OfficeMember[], counts: Record<Room, number>)
       '</g>',
     ].join('')
   }).join('')
-  const corridor =
-    `<rect x="0" y="${CORRIDOR_Y}" width="360" height="${CORRIDOR_H}" fill="#c9b49a" opacity="0.28"/>` +
-    `<line x1="6" y1="${CORRIDOR_Y + CORRIDOR_H / 2}" x2="354" y2="${CORRIDOR_Y + CORRIDOR_H / 2}" stroke="${GRAY}" stroke-opacity="0.45" stroke-dasharray="6 6"/>` +
-    ROOMS.map(r => {
-      const d = door(r)
-      const wallY = r.y < CORRIDOR_Y ? r.y + 150 : r.y + 4
-      // An opening in the wall, with a jamb either side.
-      return (
-        `<rect x="${d.x - DOOR_W / 2}" y="${wallY - 2}" width="${DOOR_W}" height="4" fill="#c9b49a"/>` +
-        `<rect x="${d.x - DOOR_W / 2 - 2}" y="${wallY - 4}" width="2" height="8" fill="#9a7350"/>` +
-        `<rect x="${d.x + DOOR_W / 2}" y="${wallY - 4}" width="2" height="8" fill="#9a7350"/>`
-      )
-    }).join('')
+  // The house: its outer wall, the inner walls with a gap for each door, and the doors' jambs.
+  const gaps = (isVertical: boolean) => DOORS.filter(d => d.isVertical === isVertical).map(d => (isVertical ? d.y : d.x)).sort((a, b) => a - b)
+  const wallSegments = (from: number, to: number, cuts: number[]) => {
+    const out: [number, number][] = []
+    let at = from
+    for (const c of cuts) {
+      out.push([at, c - DOOR_W / 2])
+      at = c + DOOR_W / 2
+    }
+    out.push([at, to])
+    return out
+  }
+  const wall = `stroke="${GRAY}" stroke-opacity="0.7" stroke-width="2"`
+  const house =
+    `<rect x="4" y="4" width="352" height="300" rx="10" fill="none" ${wall}/>` +
+    wallSegments(4, 304, gaps(true)).map(([a, b]) => `<line x1="${WALL_X}" y1="${a}" x2="${WALL_X}" y2="${b}" ${wall}/>`).join('') +
+    wallSegments(4, 356, gaps(false)).map(([a, b]) => `<line x1="${a}" y1="${WALL_Y}" x2="${b}" y2="${WALL_Y}" ${wall}/>`).join('') +
+    DOORS.map(d =>
+      d.isVertical
+        ? `<rect x="${d.x - 3}" y="${d.y - DOOR_W / 2 - 2}" width="6" height="3" fill="#9a7350"/><rect x="${d.x - 3}" y="${d.y + DOOR_W / 2 - 1}" width="6" height="3" fill="#9a7350"/>`
+        : `<rect x="${d.x - DOOR_W / 2 - 2}" y="${d.y - 3}" width="3" height="6" fill="#9a7350"/><rect x="${d.x + DOOR_W / 2 - 1}" y="${d.y - 3}" width="3" height="6" fill="#9a7350"/>`,
+    ).join('')
   const people = members.map(m => figure(m)).join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 326" font-family="sans-serif">${rooms}${corridor}${people}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 308" font-family="sans-serif">${rooms}${house}${people}</svg>`
 }

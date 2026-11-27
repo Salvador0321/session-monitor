@@ -231,9 +231,9 @@ test('the office: Claude and agents in their rooms, walking when they move', asy
   await $.prompt.submit({ text: 'go' } as never)
   const ui2 = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const svg2 = (await ui2.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('問題対応中')) ?? ''
-  // Through the corridor: out of the break room's door and in at the work room's.
+  // Through the door between the break room and the work room.
   expect(svg2).toContain('<animateMotion')
-  expect(svg2).toContain('L132 163 L132 136')
+  expect(svg2).toContain('L140 166 L140 142')
   await ui2.unmount()
 
   // The terminal has no SVG: the agents are a list there.
@@ -267,8 +267,8 @@ test('the break room: everyone sleeps on the cushion', async ($, on) => {
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('休憩中')) ?? ''
-  // Claude lies at the cushion's first place (x 4+34, y 172+96+4), the finished agent at the second.
-  expect(svg).toContain('<g transform="translate(38 272)">')
-  expect(svg).toContain('<g transform="translate(90 272)">')
+  // Claude lies at the cushion's first place (x 4+34, y 150+96+4), the finished agent at the second.
+  expect(svg).toContain('<g transform="translate(38 250)">')
+  expect(svg).toContain('<g transform="translate(90 250)">')
   await ui.unmount()
 })
