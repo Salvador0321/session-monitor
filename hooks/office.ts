@@ -285,13 +285,13 @@ function workRoom(x: number): string {
 function restRoom(x: number): string {
   // A window with sky, a cushion, a bowl and a plant like the ones in the photos.
   const window =
-    px(x + 38, 24, 34, 18, '#cfe8ff') +
-    px(x + 38, 24, 34, 1, '#a9b4bf') +
-    px(x + 38, 41, 34, 1, '#a9b4bf') +
-    px(x + 38, 24, 1, 18, '#a9b4bf') +
-    px(x + 71, 24, 1, 18, '#a9b4bf') +
-    px(x + 54.5, 24, 1, 18, '#a9b4bf') +
-    `<rect x="${x + 42}" y="29" width="7" height="2" fill="#fff" opacity="0.9"><animate attributeName="x" values="${x + 40};${x + 46};${x + 40}" dur="14s" repeatCount="indefinite"/></rect>`
+    px(x + 46, 26, 20, 12, '#cfe8ff') +
+    px(x + 46, 26, 20, 1, '#a9b4bf') +
+    px(x + 46, 37, 20, 1, '#a9b4bf') +
+    px(x + 46, 26, 1, 12, '#a9b4bf') +
+    px(x + 65, 26, 1, 12, '#a9b4bf') +
+    px(x + 55.5, 26, 1, 12, '#a9b4bf') +
+    `<rect x="${x + 48}" y="29" width="5" height="2" fill="#fff" opacity="0.9"><animate attributeName="x" values="${x + 48};${x + 52};${x + 48}" dur="14s" repeatCount="indefinite"/></rect>`
   const shelf =
     px(x + 8, FLOOR_Y - 14, 22, 2, '#9a7350') +
     px(x + 10, FLOOR_Y - 20, 4, 6, '#d97757') +
