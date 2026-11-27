@@ -124,7 +124,7 @@ function seed(id: string): number {
   return h
 }
 
-// ---- The dog: a long-haired chocolate dachshund in chibi pixels, facing right, 24x10.
+// ---- The dog: a long-haired chocolate dachshund in chibi pixels, facing right, 24x9.
 const DOG_PAL: Record<string, string> = {
   D: '#4a2b1f',
   B: '#7b4a32',
@@ -139,21 +139,20 @@ const DOG_PAL: Record<string, string> = {
 }
 // A long body on short legs, the ear up a little before it flops.
 const DOG_BODY = [
-  '...........DD..BBBB.....',
-  '...........DDDBBBBBB....',
-  '............DBTBBBBBBB..',
-  'LL..........LBBEWBBBBB..',
-  'LLL.........BBBEKBBBBBBN',
-  '.LLBBBBBBBBBBBBBRBBTT...',
-  '..BBBLBBBLBBCCBBBBB.....',
+  '..............DD.BBB....',
+  '..............DDBBBBB...',
+  'LL.............DBEWBBB..',
+  'LLL............DBEKBBBTN',
+  '.LLBBBBBBBBBBBBBBBRBT...',
+  '..BBBLBBBLBBBCCBBB......',
   '..BBBBBBBBBBBBBBB.......',
   '...LLLLLLLLLLLLL........',
 ]
 const DOG_LEGS_A = ['...DD.........DD........']
 const DOG_LEGS_B = ['..D..D.......D..D.......']
 const DOG_TONGUE = [
-  [5, 22],
-  [6, 22],
+  [4, 21],
+  [5, 21],
 ]
 const DOG_SCALE = 2
 
@@ -172,10 +171,10 @@ function pixels(rows: string[], top: number, collar: string, swap: Record<string
 
 // Two leg frames swapped as it trots; `still` stands it on the first.
 function legs(collar: string, trot: string): string {
-  if (!trot) return pixels(DOG_LEGS_A, 9, collar)
+  if (!trot) return pixels(DOG_LEGS_A, 8, collar)
   return (
-    `<g>${pixels(DOG_LEGS_A, 9, collar)}<animate attributeName="opacity" values="1;0" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>` +
-    `<g opacity="0">${pixels(DOG_LEGS_B, 9, collar)}<animate attributeName="opacity" values="0;1" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>`
+    `<g>${pixels(DOG_LEGS_A, 8, collar)}<animate attributeName="opacity" values="1;0" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>` +
+    `<g opacity="0">${pixels(DOG_LEGS_B, 8, collar)}<animate attributeName="opacity" values="0;1" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>`
   )
 }
 
@@ -227,7 +226,7 @@ function figure(m: OfficeMember): string {
     m.room === 'work'
       ? `<g opacity="0">${DOG_TONGUE.map(([y, x]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${DOG_PAL.P}"/>`).join('')}<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.6;0.65;0.85;0.9" dur="2.4s" repeatCount="indefinite"/></g>`
       : ''
-  const sprite = `<g transform="translate(${-12 * DOG_SCALE} ${-7 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${body}${lick}</g>`
+  const sprite = `<g transform="translate(${-12 * DOG_SCALE} ${-6 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${body}${lick}</g>`
 
   const above =
     m.room === 'approval'
