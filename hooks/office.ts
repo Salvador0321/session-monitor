@@ -126,49 +126,58 @@ function seed(id: string): number {
   return h
 }
 
-// ---- The dog: a long-haired chocolate dachshund in pixels, facing right, 26 wide:
-// dark chocolate face with tan brows and muzzle, blue-gray eyes, a long wavy coat
-// with caramel tips on the ears, chest and fringe, furry tan paws.
+// ---- The dog, after the person's pixel art: outlined, a smiling open mouth, brown
+// eyes with a shine, long dark ears, tan brows, chest and paws, and a starry diaper.
+// Facing right, 28 wide.
 const DOG_PAL: Record<string, string> = {
-  D: '#4a2b1f',
-  B: '#7b4a32',
-  M: '#94603f',
-  L: '#c09068',
-  T: '#c9935f',
-  E: '#8fa9cf',
-  K: '#241612',
+  O: '#2a1812',
+  B: '#7a4426',
+  M: '#8d5230',
+  E: '#5e3220',
+  F: '#a0623a',
+  T: '#b9773f',
+  Y: '#5a2e14',
   W: '#ffffff',
-  N: '#3a2620',
-  P: '#e3758c',
+  N: '#2b1a16',
+  P: '#e07a86',
+  U: '#eef4fb',
+  S: '#7fb2e6',
 }
 const DOG_BODY = [
-  '................DBB.......',
-  '...............DDBBBB.....',
-  'LL.............DBTBBBB....',
-  'LLM............DMEWBBBT...',
-  '.LMBBBBBBBBBBBBDMEKBBTTN..',
-  '..BBMBBMBBBMBBBDMLBBT.....',
-  '..BBBBBBBBBBBCCDMLB.......',
-  '..MBMLBMLBMLBBBLML........',
-  '...LMLLMLLMLLMLLL.........',
+  '...................OOOO.....',
+  '..................OBBBBO....',
+  '................OOBTBBTBO...',
+  '...............OEEBBWYBBBO..',
+  '..OO..........OEEEBBYYBBBBO.',
+  '.OFFO........OEEEEBBBBBTTNNO',
+  'OFFMO........OEEEEOBBTTPPPO.',
+  'OFMBOOOOOOOOOOEEEEOBTTTTOO..',
+  '.OBBBBMBBBBBBCCEEEOTTTTO....',
+  '.OUUUUBBBBMBBBBOEEOTTTO.....',
+  '.OUSUUBBBBBBBBBBOEFOBO......',
+  '.OUUUSBBBBBBBBBBBOFOO.......',
+  '..OUUUOOOOOOOOOOOOO.........',
 ]
-const DOG_LEGS_A = ['...TL........TL...........']
-const DOG_LEGS_B = ['..T..L......T..L..........']
-// Asleep: flat on its side, head down, the ear over the cheek, paws out in front.
+const DOG_LEGS_A = [
+  '...OTTO......OTTO...........',
+  '...OOOO......OOOO...........',
+]
+const DOG_LEGS_B = [
+  '..OTTO.......OTTO...........',
+  '..OOOO........OOOO..........',
+]
+// Asleep: lying flat, eyes shut, the ear over the cheek, paws out in front.
 const DOG_SLEEP = [
-  '..........BBBBBB..........',
-  '......MBBBBBBBBBBDD.......',
-  '...LMBBBMBBBBBBBDDMDBB....',
-  'LLLMBBBBBBBBMBBDMLLDTBBB..',
-  'LLMBBMBBBBBBBBDMLLLBKKBBTN',
-  '.LLMLLMLLMLLLMLLLLLDBBBTT.',
-  '...LLLL.TTLTT.LLLL........',
+  '..........OOOOOOOO..........',
+  '.OO.....OOBBBBBBBBOOO.......',
+  'OFFO..OOBBBBMBBBBBOEEOOO....',
+  'OFMBOOBBBBBBBBBBBOEEEEBBOO..',
+  '.OUUUUBBBBBMBBBBOEEEFBOOBBOO',
+  '.OUSUUBBBBBBBBBOEEEFFBTTTTNO',
+  '.OUUUSBBBBBBBOTTOEFFOOTTTTO.',
+  '..OOOOOOOOOOOTTTTOOOOOOOOO..',
 ]
-const DOG_TONGUE = [
-  [5, 22],
-  [5, 23],
-]
-const DOG_SCALE = 2
+const DOG_SCALE = 1.8
 
 function pixels(rows: string[], top: number, collar: string, swap: Record<string, string> = {}): string {
   let out = ''
@@ -185,10 +194,10 @@ function pixels(rows: string[], top: number, collar: string, swap: Record<string
 
 // Two leg frames swapped as it trots; `still` stands it on the first.
 function legs(collar: string, trot: string): string {
-  if (!trot) return pixels(DOG_LEGS_A, 9, collar)
+  if (!trot) return pixels(DOG_LEGS_A, 13, collar)
   return (
-    `<g>${pixels(DOG_LEGS_A, 9, collar)}<animate attributeName="opacity" values="1;0" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>` +
-    `<g opacity="0">${pixels(DOG_LEGS_B, 9, collar)}<animate attributeName="opacity" values="0;1" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>`
+    `<g>${pixels(DOG_LEGS_A, 13, collar)}<animate attributeName="opacity" values="1;0" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>` +
+    `<g opacity="0">${pixels(DOG_LEGS_B, 13, collar)}<animate attributeName="opacity" values="0;1" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>`
   )
 }
 
@@ -252,19 +261,15 @@ function figure(m: OfficeMember): string {
     ? `<animateTransform attributeName="transform" type="scale" values="1 1;-1 1" keyTimes="${half}" calcMode="discrete" dur="${dur}s" begin="${begin}" repeatCount="indefinite"/>`
     : ''
 
-  const lick =
-    m.room === 'work' && !walking
-      ? `<g opacity="0">${DOG_TONGUE.map(([y, x]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${DOG_PAL.P}"/>`).join('')}<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.6;0.65;0.85;0.9" dur="2.4s" repeatCount="indefinite"/></g>`
-      : ''
   const sprite = asleep
-    ? `<g transform="translate(${-13 * DOG_SCALE} ${-5 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${pixels(DOG_SLEEP, 0, collar)}</g>`
-    : `<g transform="translate(${-13 * DOG_SCALE} ${-7 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${pixels(DOG_BODY, 0, collar)}${legs(collar, walking || dx ? pace.trot : '')}${lick}</g>`
+    ? `<g transform="translate(${-14 * DOG_SCALE} ${-5 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${pixels(DOG_SLEEP, 0, collar)}</g>`
+    : `<g transform="translate(${-14 * DOG_SCALE} ${-11 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${pixels(DOG_BODY, 0, collar)}${legs(collar, walking || dx ? pace.trot : '')}</g>`
 
   const above =
     m.room === 'approval'
-      ? `<text x="6" y="-18" font-size="13" font-weight="bold" fill="#a371f7" text-anchor="middle">?<animate attributeName="opacity" values="1;0.3;1" dur="1.2s" repeatCount="indefinite"/></text>`
+      ? `<text x="10" y="-22" font-size="13" font-weight="bold" fill="#a371f7" text-anchor="middle">?<animate attributeName="opacity" values="1;0.3;1" dur="1.2s" repeatCount="indefinite"/></text>`
       : m.room === 'trouble'
-        ? `<text x="6" y="-18" font-size="14" font-weight="bold" fill="#f85149" text-anchor="middle">!<animate attributeName="opacity" values="1;0.2;1" dur="0.6s" repeatCount="indefinite"/></text>`
+        ? `<text x="10" y="-22" font-size="14" font-weight="bold" fill="#f85149" text-anchor="middle">!<animate attributeName="opacity" values="1;0.2;1" dur="0.6s" repeatCount="indefinite"/></text>`
         : asleep
           ? `<text x="20" y="-10" font-size="11" fill="${GRAY}">z<animate attributeName="opacity" values="0;1;0" dur="2s" repeatCount="indefinite"/></text>`
           : ''
@@ -272,10 +277,10 @@ function figure(m: OfficeMember): string {
   return [
     place,
     `<g>${stroll}`,
-    asleep ? '' : `<ellipse cx="0" cy="6.5" rx="22" ry="2.4" fill="#000" opacity="0.18"/>`,
+    asleep ? '' : `<ellipse cx="0" cy="7.5" rx="22" ry="2.4" fill="#000" opacity="0.18"/>`,
     `<g transform="scale(${walkFacing} 1)">${turn}${sprite}</g>`,
     above,
-    `<text x="0" y="${asleep ? 23 : 19}" font-size="10.5" text-anchor="middle" fill="${GRAY}">${esc(m.isMain ? 'Claude' : short(m.name))}</text>`,
+    `<text x="0" y="${asleep ? 23 : 20}" font-size="10.5" text-anchor="middle" fill="${GRAY}">${esc(m.isMain ? 'Claude' : short(m.name))}</text>`,
     '</g></g>',
   ].join('')
 }
