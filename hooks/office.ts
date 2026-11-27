@@ -63,7 +63,7 @@ const BED_Y = 96
 const BED_SPOTS = 3
 function bedSpot(j: number): { x: number; y: number } {
   const r = ROOMS.find(one => one.id === 'rest')!
-  return { x: r.x + 34 + j * 52, y: r.y + BED_Y + 4 }
+  return { x: r.x + 30 + j * 57, y: r.y + BED_Y + 4 }
 }
 
 type Who = { id: string; name: string; status: string; isMain?: boolean }
@@ -133,82 +133,144 @@ function seed(id: string): number {
   return h
 }
 
-// ---- The dog, after the person's pixel art: outlined, a smiling open mouth, brown
-// eyes with a shine, long dark ears, tan brows, chest and paws, and a starry diaper.
-// Side on, facing right, 31 wide, the head raised on a thin, long neck: the back rises smoothly into the neck, the ear hangs over it.
+// ---- The dog: a chibi long-haired dachshund in fine pixels, after the person's art:
+// a big round head on a short neck, a long ear, a smile, a long low body on short
+// legs, a feathered tail and a starry diaper. Facing right, 46x27, built from shapes
+// and outlined; two trot frames and a lying-down pose.
 const DOG_PAL: Record<string, string> = {
   O: '#2a1812',
   B: '#7a4426',
-  M: '#8d5230',
-  E: '#5e3220',
-  F: '#a0623a',
-  T: '#b9773f',
-  Y: '#5a2e14',
+  M: '#8f5432',
+  E: '#5a301e',
+  F: '#9a5c36',
+  T: '#c08048',
+  Y: '#4a2612',
   W: '#ffffff',
-  N: '#2b1a16',
-  P: '#e07a86',
-  U: '#eef4fb',
+  N: '#24150f',
+  P: '#e27c88',
+  U: '#f2f6fb',
   S: '#7fb2e6',
+  K: '#2a1812',
 }
-const DOG_BODY = [
-  '......................OOOO.....',
-  '.....................OBBBBO....',
-  '...................OOBTBBTBO...',
-  '..................OEEBBWYBBBO..',
-  '.................OEEEBBYYBBBBO.',
-  '................OEEEEBBBBBTTNNO',
-  '................OEEEEOBBTTPPPO.',
-  '...............OEEEEOBTTTTOO...',
-  '...............OEEFOTTTO.......',
-  '..OO..........OBEEFOTTO........',
-  '.OFFO........OBBEFOTTO.........',
-  'OFFMOOOOOOOOOBBBEFCCO..........',
-  'OFMBBBMBBBBBBBBBEFTTO..........',
-  '.OUUUUBBBBMBBBBBBBTTO..........',
-  '.OUSUUBBBBBBBBBBBBBO...........',
-  '.OUUUSBBBBBBBBBBBBBO...........',
-  '..OUUUOOOOOOOOOOOOO............',
+const DOG_TROT_A = [
+  '.............................OOOOOOOO.........',
+  '............................OBBBBBBBBO........',
+  '...........................OBBBBBBBBBBO.......',
+  '..........................OEBBBBBTTBBBBO......',
+  '.........................OEEEBBBBBBBBBBBO.....',
+  'OOO.....................OEEEEEBBBWWBBBBBO.....',
+  'FFFO...................OEEFEEEEBBYYYBBBBOO....',
+  'FFFFO..................OEEFEFEEBBBYBBTTTTTOO..',
+  'EFFFFO.................OEFEEFEEBBBBBTTTTTTWNO.',
+  'OEEFFFO................OEFEFEEEBBBBTTTTTTTNNNO',
+  '.OEEFFO..OOOOOOOOOOOOOOOEEEFEEEBBBBTTTTTTTTNO.',
+  '.OFFEFFOOBBBBBBBBBBBBBBBEFEEEEEBBBBBTTTTTTTO..',
+  '..OFFFFBBMMMMMMMMMMMMMMMEFEFEEEBBBBBKKKKKKO...',
+  '...OFFUUUUUBSBBBBBBBBBBBFEEFEEETTTTTOOPPPO....',
+  '...OUUUUUUUSUBBBBBBBBBBBFEFEEEBTTTTTO.OOO.....',
+  '...OUUSUUUUUUBBBBBBBBBBBBBFEEBBTTTTTO.........',
+  '..OUUUUUUUUUUUBBBBBBBBBBBBBECCCCCTTTO.........',
+  '..OUUUUUUUSUUUBBBBBBBBBBBBBBBBBBBTOO..........',
+  '..OUUUUUUUUUUUBBBBBBBBBBBBBBBBBBBO............',
+  '...OUUUSUUUUUBBBBBBBBBBBBBBBBBBBO.............',
+  '...OUUUUUUUUUBBBBBBBBBBBBBBBBBBBBO............',
+  '....OOUUUUUBOOOOOOOOOOOOOOOOOBBBBO............',
+  '......OOBBBBO...............OBBBBO............',
+  '.......OTTTTO...............OTTTTO............',
+  '........OOOO.................OOOO.............',
+  '..............................................',
+  '..............................................',
 ]
-const DOG_LEGS_A = [
-  '...OTTO.........OTTO...........',
-  '...OOOO.........OOOO...........',
+const DOG_TROT_B = [
+  '.............................OOOOOOOO.........',
+  '............................OBBBBBBBBO........',
+  '...........................OBBBBBBBBBBO.......',
+  '..........................OEBBBBBTTBBBBO......',
+  '.........................OEEEBBBBBBBBBBBO.....',
+  'OOO.....................OEEEEEBBBWWBBBBBO.....',
+  'FFFO...................OEEFEEEEBBYYYBBBBOO....',
+  'FFFFO..................OEEFEFEEBBBYBBTTTTTOO..',
+  'EFFFFO.................OEFEEFEEBBBBBTTTTTTWNO.',
+  'OEEFFFO................OEFEFEEEBBBBTTTTTTTNNNO',
+  '.OEEFFO..OOOOOOOOOOOOOOOEEEFEEEBBBBTTTTTTTTNO.',
+  '.OFFEFFOOBBBBBBBBBBBBBBBEFEEEEEBBBBBTTTTTTTO..',
+  '..OFFFFBBMMMMMMMMMMMMMMMEFEFEEEBBBBBKKKKKKO...',
+  '...OFFUUUUUBSBBBBBBBBBBBFEEFEEETTTTTOOPPPO....',
+  '...OUUUUUUUSUBBBBBBBBBBBFEFEEEBTTTTTO.OOO.....',
+  '...OUUSUUUUUUBBBBBBBBBBBBBFEEBBTTTTTO.........',
+  '..OUUUUUUUUUUUBBBBBBBBBBBBBECCCCCTTTO.........',
+  '..OUUUUUUUSUUUBBBBBBBBBBBBBBBBBBBTOO..........',
+  '..OUUUUUUUUUUUBBBBBBBBBBBBBBBBBBBO............',
+  '...OUUUSUUUUUBBBBBBBBBBBBBBBBBBBBBO...........',
+  '...OUUUUUUUUUBBBBBBBBBBBBBBBBBOBBBBO..........',
+  '....OOUUUUUOOOOOOOOOOOOOOOOOOOOBBBBO..........',
+  '.....OBBBBO...................OBBBBO..........',
+  '.....OTTTTO...................OTTTTO..........',
+  '......OOOO.....................OOOO...........',
+  '..............................................',
+  '..............................................',
 ]
-const DOG_LEGS_B = [
-  '..OTTO.........OTTO............',
-  '..OOOO...........OOOO..........',
-]
-// Asleep: lying flat, eyes shut, the ear over the cheek, paws out in front.
 const DOG_SLEEP = [
-  '..........OOOOOOOO.............',
-  '.OO.....OOBBBBBBBBOOO..........',
-  'OFFO..OOBBBBMBBBBBOEEOOO.......',
-  'OFMBOOBBBBBBBBBBBOEEEEBBOO.....',
-  '.OUUUUBBBBBMBBBBOEEEFBOOBBOO...',
-  '.OUSUUBBBBBBBBBOEEEFFBTTTTNO...',
-  '.OUUUSBBBBBBBOTTOEFFOOTTTTO....',
-  '..OOOOOOOOOOOTTTTOOOOOOOOO.....',
+  '..............................................',
+  '..............................................',
+  '..............................................',
+  '..............................................',
+  '..............................................',
+  '..............................................',
+  '..............................................',
+  '.............................OOOOOOOO.........',
+  '............................OBBBBBBBBO........',
+  '...........................OBBBBBBBBBBO.......',
+  '..........................OBBBBBBTTBBBBO......',
+  '.........................OBBBBBBBBBBBBBBO.....',
+  '.........................OBEBBBBBBBBBBBBO.....',
+  '........................OEFEEEBBBKKKBBBBOO....',
+  '........................OEFEFEBBBBBBBTTTTTOO..',
+  'OOOOOOOO.OOOOOOOOOOOOOOOEFEEFEEBBBBBTTTTTTTNO.',
+  'FFFFFFFFOBBBBBBBBBBBBBBBEFEFEEEBBBBTTTTTTTNNNO',
+  'FFFFFFFBBMMMMMMMMMMMMMMMEEEFEEEBBBBTTTTTTTTNO.',
+  'FFFFFFUUUUUBSBBBBBBBBBBBEFEEEEEBBBBBTTTTTTTO..',
+  'OOOOUUUUUUUSUBBBBBBBBBBBBFEFEEBBBBBBBTTTTTO...',
+  '...OUUSUUUUUUBBBBBBBBBBBFEEFEEBBBBOOOOOOOO....',
+  '..OUUUUUUUUUUUBBBBBBBBBBFBFEBBBBBBO...........',
+  '..OUUUUUUUSUUUBBBBBBBBBBBBFBBBBBBOOOOOOO......',
+  '...OUUUUUUUUUBBBBBBBBBBBBBBBBBBBBOTTTTTTO.....',
+  '...OUUUSUUUUUBBBBBBBBBBBBBBBBBBBOOTTTTTTO.....',
+  '....OOUUUUUBBBBBBBBBBBBBBBBBBBOO..OOOOOO......',
+  '......OOOOOOOOOOOOOOOOOOOOOOOO................',
 ]
-const DOG_SCALE = 1.8
+const DOG_SCALE = 1.2
 
-function pixels(rows: string[], top: number, collar: string, swap: Record<string, string> = {}): string {
+// Runs of one colour along a row drawn as one rect, keeping the drawing small. `only`
+// draws just that letter (the collar); otherwise the collar is left out.
+function pixels(rows: string[], only?: string, fill?: string): string {
   let out = ''
   rows.forEach((row, y) => {
-    Array.from(row).forEach((ch, x) => {
-      if (ch === '.') return
-      const c = swap[ch] ?? ch
-      const fill = c === 'C' ? collar : DOG_PAL[c]
-      out += `<rect x="${x}" y="${y + top}" width="1" height="1" fill="${fill}"/>`
-    })
+    let x = 0
+    while (x < row.length) {
+      const ch = row[x]!
+      let end = x + 1
+      while (end < row.length && row[end] === ch) end++
+      const draw = only ? ch === only : ch !== '.' && ch !== 'C'
+      if (draw) out += `<rect x="${x}" y="${y}" width="${end - x}" height="1" fill="${only ? fill : DOG_PAL[ch]}"/>`
+      x = end
+    }
   })
   return out
 }
 
-// Two leg frames swapped as it trots; `still` stands it on the first.
-function legs(collar: string, trot: string): string {
-  if (!trot) return pixels(DOG_LEGS_A, 17, collar)
+// Each pose drawn once, in the drawing's defs; every dog uses them and adds its collar.
+const DOG_DEFS =
+  `<g id="dogA">${pixels(DOG_TROT_A)}</g>` + `<g id="dogB">${pixels(DOG_TROT_B)}</g>` + `<g id="dogS">${pixels(DOG_SLEEP)}</g>`
+
+// The two trot frames swapped as it moves; standing still, the first.
+function trotting(collar: string, trot: string): string {
+  const a = `<use href="#dogA"/>${pixels(DOG_TROT_A, 'C', collar)}`
+  if (!trot) return a
+  const b = `<use href="#dogB"/>${pixels(DOG_TROT_B, 'C', collar)}`
   return (
-    `<g>${pixels(DOG_LEGS_A, 17, collar)}<animate attributeName="opacity" values="1;0" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>` +
-    `<g opacity="0">${pixels(DOG_LEGS_B, 17, collar)}<animate attributeName="opacity" values="0;1" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>`
+    `<g>${a}<animate attributeName="opacity" values="1;0" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>` +
+    `<g opacity="0">${b}<animate attributeName="opacity" values="0;1" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>`
   )
 }
 
@@ -284,14 +346,14 @@ function figure(m: OfficeMember): string {
     : ''
 
   const sprite = asleep
-    ? `<g transform="translate(${-15 * DOG_SCALE} ${-5 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${pixels(DOG_SLEEP, 0, collar)}</g>`
-    : `<g transform="translate(${-16 * DOG_SCALE} ${-15 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${pixels(DOG_BODY, 0, collar)}${legs(collar, walking || dx ? pace.trot : '')}</g>`
+    ? `<g transform="translate(${-23 * DOG_SCALE} ${-20 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges"><use href="#dogS"/></g>`
+    : `<g transform="translate(${-23 * DOG_SCALE} ${-22 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${trotting(collar, walking || dx ? pace.trot : '')}</g>`
 
   const above =
     m.room === 'approval'
-      ? `<text x="14" y="-29" font-size="13" font-weight="bold" fill="#a371f7" text-anchor="middle">?<animate attributeName="opacity" values="1;0.3;1" dur="1.2s" repeatCount="indefinite"/></text>`
+      ? `<text x="12" y="-26" font-size="13" font-weight="bold" fill="#a371f7" text-anchor="middle">?<animate attributeName="opacity" values="1;0.3;1" dur="1.2s" repeatCount="indefinite"/></text>`
       : m.room === 'trouble'
-        ? `<text x="14" y="-29" font-size="14" font-weight="bold" fill="#f85149" text-anchor="middle">!<animate attributeName="opacity" values="1;0.2;1" dur="0.6s" repeatCount="indefinite"/></text>`
+        ? `<text x="12" y="-26" font-size="14" font-weight="bold" fill="#f85149" text-anchor="middle">!<animate attributeName="opacity" values="1;0.2;1" dur="0.6s" repeatCount="indefinite"/></text>`
         : asleep
           ? `<text x="20" y="-10" font-size="11" fill="${GRAY}">z<animate attributeName="opacity" values="0;1;0" dur="2s" repeatCount="indefinite"/></text>`
           : ''
@@ -299,10 +361,10 @@ function figure(m: OfficeMember): string {
   return [
     place,
     `<g>${stroll}`,
-    asleep ? '' : `<ellipse cx="0" cy="7.5" rx="22" ry="2.4" fill="#000" opacity="0.18"/>`,
+    asleep ? '' : `<ellipse cx="0" cy="4" rx="22" ry="2.2" fill="#000" opacity="0.18"/>`,
     `<g transform="scale(${walkFacing} 1)">${turn}${sprite}</g>`,
     above,
-    `<text x="0" y="${asleep ? 23 : 20}" font-size="10.5" text-anchor="middle" fill="${GRAY}">${esc(m.isMain ? 'Claude' : short(m.name))}</text>`,
+    `<text x="0" y="${asleep ? 22 : 16}" font-size="10.5" text-anchor="middle" fill="${GRAY}">${esc(m.isMain ? 'Claude' : short(m.name))}</text>`,
     '</g></g>',
   ].join('')
 }
@@ -414,12 +476,25 @@ function approvalRoom(x: number): string {
 
 const FURNISH: Record<Room, (x: number) => string> = { work: workRoom, approval: approvalRoom, rest: restRoom, trouble: troubleRoom }
 
+// The line where the back wall meets the floor, open where a door comes in from above.
+function floorLine(r: (typeof ROOMS)[number]): string {
+  const cuts = DOORS.filter(d => !d.isVertical && d.y <= r.y + 4 && d.x > r.x && d.x < r.x + ROOM_W).map(d => d.x - r.x)
+  const segs: [number, number][] = []
+  let at = 2
+  for (const c of cuts.sort((a, b) => a - b)) {
+    segs.push([at, c - DOOR_W / 2])
+    at = c + DOOR_W / 2
+  }
+  segs.push([at, ROOM_W - 2])
+  return segs.map(([a, b]) => `<line x1="${a}" y1="${FLOOR_Y + 1}" x2="${b}" y2="${FLOOR_Y + 1}" stroke="${GRAY}" stroke-opacity="0.3"/>`).join('')
+}
+
 export function officeSvg(members: OfficeMember[], counts: Record<Room, number>): string {
   const rooms = ROOMS.map(r => {
     const extra = counts[r.id] - members.filter(m => m.room === r.id).length
     return [
       `<g transform="translate(${r.x} ${r.y})">`,
-      `<line x1="2" y1="${FLOOR_Y + 1}" x2="${ROOM_W - 2}" y2="${FLOOR_Y + 1}" stroke="${GRAY}" stroke-opacity="0.3"/>`,
+      floorLine(r),
       `<text x="9" y="18" font-size="11" fill="${GRAY}">${r.label}</text>`,
       `<text x="${ROOM_W - 9}" y="18" font-size="11" fill="${GRAY}" text-anchor="end">${counts[r.id]}</text>`,
       `<g shape-rendering="crispEdges">${FURNISH[r.id](0)}</g>`,
@@ -447,13 +522,8 @@ export function officeSvg(members: OfficeMember[], counts: Record<Room, number>)
     DOORS.map(d =>
       d.isVertical
         ? `<rect x="${d.x - 3}" y="${d.y - DOOR_W / 2 - 2}" width="6" height="3" fill="#9a7350"/><rect x="${d.x - 3}" y="${d.y + DOOR_W / 2 - 1}" width="6" height="3" fill="#9a7350"/>`
-        : // The doorway in the lower room's back wall, framed, its floor meeting the room's.
-          `<rect x="${d.x - DOOR_W / 2}" y="${d.y + 2}" width="${DOOR_W}" height="${FLOOR_Y - 5}" fill="#6b5644" opacity="0.28"/>` +
-          `<rect x="${d.x - DOOR_W / 2 - 3}" y="${d.y + 1}" width="3" height="${FLOOR_Y - 3}" fill="#9a7350"/>` +
-          `<rect x="${d.x + DOOR_W / 2}" y="${d.y + 1}" width="3" height="${FLOOR_Y - 3}" fill="#9a7350"/>` +
-          // and the sill on the upper room's floor.
-          `<rect x="${d.x - DOOR_W / 2}" y="${d.y - 4}" width="${DOOR_W}" height="3" fill="#9a7350" opacity="0.8"/>`,
+        : `<rect x="${d.x - DOOR_W / 2}" y="${d.y - 2}" width="${DOOR_W}" height="4" fill="#9a7350" opacity="0.8"/>`,
     ).join('')
   const people = members.map(m => figure(m)).join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 308" font-family="sans-serif">${rooms}${house}${people}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 308" font-family="sans-serif"><defs>${DOG_DEFS}</defs>${rooms}${house}${people}</svg>`
 }

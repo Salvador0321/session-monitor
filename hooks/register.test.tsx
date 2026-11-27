@@ -267,8 +267,8 @@ test('the break room: everyone sleeps on the cushion', async ($, on) => {
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('休憩中')) ?? ''
-  // Claude lies at the cushion's first place (x 4+34, y 150+96+4), the finished agent at the second.
-  expect(svg).toContain('<g transform="translate(38 250)">')
-  expect(svg).toContain('<g transform="translate(90 250)">')
+  // Claude lies at the cushion's first place (x 4+30, y 150+96+4), the finished agent at the second.
+  expect(svg).toContain('<g transform="translate(34 250)">')
+  expect(svg).toContain('<g transform="translate(91 250)">')
   await ui.unmount()
 })
