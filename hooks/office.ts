@@ -78,20 +78,33 @@ export function layoutOffice(
   prev: Map<string, { x: number; y: number }>,
   moves: Map<string, Move>,
   now: number,
+  seats: Map<string, number> = new Map(),
 ): OfficeMember[] {
   const byRoom: Record<Room, Who[]> = { work: [], approval: [], rest: [], trouble: [] }
   for (const p of people) byRoom[roomOf(p.status)].push(p)
   const out: OfficeMember[] = []
   const seated: { p: Who; room: Room; at: { x: number; y: number } }[] = []
   for (const room of ROOM_IDS) {
-    if (room === 'rest') {
-      // Everyone here sleeps on the cushion: the main session first, then the latest.
-      ;[...byRoom.rest.filter(p => p.isMain), ...byRoom.rest.filter(p => !p.isMain).reverse()]
-        .slice(0, BED_SPOTS)
-        .forEach((p, j) => seated.push({ p, room, at: bedSpot(j) }))
-      continue
+    const cap = room === 'rest' ? BED_SPOTS : PER_ROOM
+    const spot = room === 'rest' ? bedSpot : (i: number) => slot(room, i)
+    const here = byRoom[room]
+    const key = (p: Who) => `${room}:${p.id}`
+    // Forget the seats of those who left this room.
+    for (const k of [...seats.keys()]) if (k.startsWith(`${room}:`) && !here.some(p => key(p) === k)) seats.delete(k)
+    const taken = new Set(here.map(p => seats.get(key(p))).filter((i): i is number => i !== undefined))
+    // Those with a seat keep it; the main session first, then the latest, take the free ones.
+    const waiting = [...here.filter(p => p.isMain), ...here.filter(p => !p.isMain).reverse()].filter(p => !seats.has(key(p)))
+    for (const p of waiting) {
+      let i = 0
+      while (taken.has(i)) i++
+      if (i >= cap) break
+      seats.set(key(p), i)
+      taken.add(i)
     }
-    byRoom[room].slice(0, PER_ROOM).forEach((p, i) => seated.push({ p, room, at: slot(room, i) }))
+    for (const p of here) {
+      const i = seats.get(key(p))
+      if (i !== undefined && i < cap) seated.push({ p, room, at: spot(i) })
+    }
   }
   {
     seated.forEach(({ p, room, at }) => {
@@ -326,8 +339,10 @@ function figure(m: OfficeMember, now: number): string {
   const collar = m.isMain ? MAIN_HEX : STATUS_HEX[m.status] ?? GRAY
   const walking = m.fx !== undefined && m.fy !== undefined
   const asleep = m.room === 'rest' && !walking
+  // Walking into the break room: it lies down the moment it gets there.
+  const liesDownOnArrival = m.room === 'rest' && walking
   const pace = PACES[m.room]
-  const dx = asleep ? 0 : pace.dx
+  const dx = m.room === 'rest' ? 0 : pace.dx
   const dur = pace.dur + (seed(m.id) % 5) / 2
   const walked = walking ? (now - (m.walkAt ?? now)) / 1000 : 0
   const begin = walking ? `${(WALK_S - walked).toFixed(2)}s` : `${(-(((now / 1000) + (seed(m.id) % 20) / 10) % dur)).toFixed(2)}s`
@@ -346,23 +361,28 @@ function figure(m: OfficeMember, now: number): string {
     ? `<animateTransform attributeName="transform" type="scale" values="1 1;-1 1" keyTimes="${half}" calcMode="discrete" dur="${dur}s" begin="${begin}" repeatCount="indefinite"/>`
     : ''
 
+  const lying = `<g transform="translate(${-23 * DOG_SCALE} ${-20 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges"><use href="#dogS"/></g>`
+  const standing = `<g transform="translate(${-23 * DOG_SCALE} ${-22 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${trotting(collar, walking || dx ? pace.trot : '')}</g>`
+  const arrive = `${Math.max(0, WALK_S - walked).toFixed(2)}s`
   const sprite = asleep
-    ? `<g transform="translate(${-23 * DOG_SCALE} ${-20 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges"><use href="#dogS"/></g>`
-    : `<g transform="translate(${-23 * DOG_SCALE} ${-22 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${trotting(collar, walking || dx ? pace.trot : '')}</g>`
+    ? lying
+    : liesDownOnArrival
+      ? `<g>${standing}<set attributeName="opacity" to="0" begin="${arrive}" fill="freeze"/></g><g opacity="0">${lying}<set attributeName="opacity" to="1" begin="${arrive}" fill="freeze"/></g>`
+      : standing
 
   const above =
     m.room === 'approval'
       ? `<text x="12" y="-26" font-size="13" font-weight="bold" fill="#a371f7" text-anchor="middle">?<animate attributeName="opacity" values="1;0.3;1" dur="1.2s" repeatCount="indefinite"/></text>`
       : m.room === 'trouble'
         ? `<text x="12" y="-26" font-size="14" font-weight="bold" fill="#f85149" text-anchor="middle">!<animate attributeName="opacity" values="1;0.2;1" dur="0.6s" repeatCount="indefinite"/></text>`
-        : asleep
-          ? `<text x="20" y="-10" font-size="11" fill="${GRAY}">z<animate attributeName="opacity" values="0;1;0" dur="2s" repeatCount="indefinite"/></text>`
+        : asleep || liesDownOnArrival
+          ? `<text x="20" y="-10" font-size="11" fill="${GRAY}" opacity="0">z<animate attributeName="opacity" values="0;1;0" dur="2s" begin="${asleep ? '0s' : arrive}" repeatCount="indefinite"/></text>`
           : ''
 
   return [
     place,
     `<g>${stroll}`,
-    asleep ? '' : `<ellipse cx="0" cy="4" rx="22" ry="2.2" fill="#000" opacity="0.18"/>`,
+    asleep ? '' : `<ellipse cx="0" cy="4" rx="22" ry="2.2" fill="#000" opacity="0.18">${liesDownOnArrival ? `<set attributeName="opacity" to="0" begin="${arrive}" fill="freeze"/>` : ''}</ellipse>`,
     `<g transform="scale(${walkFacing} 1)">${turn}${sprite}</g>`,
     above,
     `<text x="0" y="${asleep ? 22 : 16}" font-size="10.5" text-anchor="middle" fill="${GRAY}">${esc(m.isMain ? 'Claude' : short(m.name))}</text>`,

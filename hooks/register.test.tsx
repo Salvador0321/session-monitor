@@ -20,7 +20,7 @@ const text = (o: unknown) => ({ content: [{ type: 'text', text: JSON.stringify(o
 // The engine beneath the mod, with the desktop app's MCP answering or not.
 function engine(
   on: any,
-  opts: { mcpWorks: boolean; shared?: unknown; rateLimits?: unknown[]; live?: { usd: number; five: number; ctx: number }; toasts?: string[] },
+  opts: { mcpWorks: boolean; shared?: unknown; rateLimits?: unknown[]; live?: { usd: number; five: number; ctx: number }; toasts?: string[]; agents?: unknown[] },
 ) {
   const files: Record<string, string> = {}
   const live = opts.live ?? { usd: 2.05, five: 75, ctx: 13 }
@@ -59,7 +59,7 @@ function engine(
     },
   }))
   on('agent.list', () => ({
-    value: [
+    value: (opts.agents as never) ?? [
       { id: 'a1', name: 'Explorer', label: 'x', type: 'Explore', status: 'running', tokenCount: 54_000, cost: { usd: 0.0075 } },
       { id: 'a2', label: 'done one', type: 'general-purpose', status: 'completed', tokenCount: 1200 },
     ] as never,
@@ -273,4 +273,41 @@ test('the break room: everyone sleeps on the cushion', async ($, on) => {
   expect(svg).toContain('<g transform="translate(34 250)">')
   expect(svg).toContain('<g transform="translate(91 250)">')
   await ui.unmount()
+})
+
+test('a finished agent walks to the break room; the others stay put', async ($, on) => {
+  const agents: any[] = [
+    { id: 'a1', name: 'One', label: 'x', type: 'x', status: 'running', tokenCount: 1 },
+    { id: 'a2', name: 'Two', label: 'x', type: 'x', status: 'running', tokenCount: 1 },
+  ]
+  engine(on, { mcpWorks: true, agents })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const svgOf = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const src = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((s: string) => s.includes('休憩中')) ?? ''
+    await ui.unmount()
+    return src
+  }
+  const before = await svgOf()
+  // The spot a dog stands on: the nearest plain translate before its name.
+  const spotOf = (svg: string, name: string) => {
+    let at = svg.indexOf(`>${name}<`)
+    while (at > 0) {
+      const open = svg.lastIndexOf('<g transform="translate(', at)
+      if (open < 0) return undefined
+      const close = svg.indexOf(')', open)
+      // The dog's own spot, not its sprite's offset (which goes on with a scale).
+      if (svg.startsWith(')">', close)) return svg.slice(open + 24, close)
+      at = open - 1
+    }
+    return undefined
+  }
+  const spotOfTwo = spotOf(before, 'Two')
+  expect(spotOfTwo).toBeTruthy()
+  agents[0].status = 'completed'
+  await $.prompt.submit({ text: 'go' } as never)
+  const after = await svgOf()
+  // One walks off and lies down on arrival; Two keeps its spot, no walk.
+  expect(after).toMatch(/<set attributeName="opacity" to="1" begin="[0-9.]+s" fill="freeze"\/>/)
+  expect(after).toContain(`<g transform="translate(${spotOfTwo})">`)
 })

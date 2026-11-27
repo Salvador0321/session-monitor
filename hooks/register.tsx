@@ -42,6 +42,8 @@ const approvals = new Map<string, string>()
 const waitingOn = (who: string) => [...approvals.values()].includes(who)
 let officePrev = new Map<string, { x: number; y: number }>()
 const officeMoves = new Map<string, Move>()
+// Each dog's spot in its room, kept while it stays there.
+const officeSeats = new Map<string, number>()
 
 const STATUS_JA: Record<string, string> = {
   pending: '開始待ち',
@@ -246,7 +248,7 @@ async function refresh($: EngineInterface, withMcp: boolean): Promise<Snapshot> 
     { id: 'main', name: 'Claude', status: waitingOn('main') ? 'approval' : mainBusy ? 'running' : mainTrouble ? 'failed' : 'idle', isMain: true },
     ...[...s.agents].reverse().map(a => ({ id: a.id, name: a.name, status: waitingOn(a.id) ? 'approval' : a.status })),
   ]
-  s.office = layoutOffice(people, officePrev, officeMoves, s.updatedAt)
+  s.office = layoutOffice(people, officePrev, officeMoves, s.updatedAt, officeSeats)
   officePrev = new Map(s.office.map(m => [m.id, { x: m.x, y: m.y }]))
   s.officeCounts = { work: 0, approval: 0, rest: 0, trouble: 0 }
   for (const p of people) s.officeCounts[roomOf(p.status)] += 1
