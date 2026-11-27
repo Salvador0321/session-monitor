@@ -265,7 +265,7 @@ test('the break room: sleeping dogs lie on the cushion', async ($, on) => {
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('休憩中')) ?? ''
-  // The finished agent ('done one') lies at the cushion's first place: x 4+22, y 154+118+1.
-  expect(svg).toContain('<g transform="translate(26 273)">')
+  // The finished agent ('done one') lies at the cushion's first place: x 4+22, y 154+118+2.
+  expect(svg).toContain('<g transform="translate(26 274)">')
   await ui.unmount()
 })

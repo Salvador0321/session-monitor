@@ -49,7 +49,7 @@ const BED_Y = 118
 const BED_SPOTS = 3
 function bedSpot(j: number): { x: number; y: number } {
   const r = ROOMS.find(one => one.id === 'rest')!
-  return { x: r.x + 22 + j * 34, y: r.y + BED_Y + 1 }
+  return { x: r.x + 22 + j * 34, y: r.y + BED_Y + 2 }
 }
 
 const isAsleep = (status: string) => status === 'completed' || status === 'killed'
@@ -122,7 +122,7 @@ function seed(id: string): number {
   return h
 }
 
-// ---- The dog: a long-haired chocolate dachshund in pixels, facing right, 24x13.
+// ---- The dog: a long-haired chocolate dachshund in chibi pixels, facing right, 24x10.
 const DOG_PAL: Record<string, string> = {
   D: '#4a2b1f',
   B: '#7b4a32',
@@ -130,31 +130,30 @@ const DOG_PAL: Record<string, string> = {
   T: '#c9935f',
   E: '#8fa9cf',
   K: '#241612',
+  W: '#ffffff',
   N: '#2e2222',
   P: '#e3758c',
+  R: '#e89a9a',
 }
+// A long body on short legs, the ear up a little before it flops.
 const DOG_BODY = [
-  '................BBBB....',
-  '...............BBBBBB...',
-  '...............BBTBBBB..',
-  'LL.............BBBEKBBB.',
-  'LLL...........DBBBBBBBBN',
-  '.LLBBBBBBBBBBBDDBBBBBTT.',
-  '..BBBBLLBBBBCCDDBLB.....',
-  '..BBBBBBBLLBBBDDBL......',
-  '..LBBLLBBBBBBBDDBL......',
-  '..LBBBBBBBBLLBDDBL......',
-  '...LLBLLLBLLLLLDBL......',
+  '...........DD..BBBB.....',
+  '...........DDDBBBBBB....',
+  '............DBTBBBBBBB..',
+  'LL..........LBBEWBBBBB..',
+  'LLL.........BBBEKBBBBBBN',
+  '.LLBBBBBBBBBBBBBRBBTT...',
+  '..BBBLBBBLBBCCBBBBB.....',
+  '..BBBBBBBBBBBBBBB.......',
+  '...LLLLLLLLLLLLL........',
 ]
-const DOG_EAR_TIP = '................LL......'
-const DOG_LEGS_A = ['....BB.......BB.........', '....DD.......DD.........']
-const DOG_LEGS_B = ['...B..B.....B..B........', '...D..D.....D..D........']
+const DOG_LEGS_A = ['...DD.........DD........']
+const DOG_LEGS_B = ['..D..D.......D..D.......']
 const DOG_TONGUE = [
-  [5, 21],
   [5, 22],
-  [4, 22],
+  [6, 22],
 ]
-const DOG_SCALE = 1.4
+const DOG_SCALE = 1.1
 
 function pixels(rows: string[], top: number, collar: string, swap: Record<string, string> = {}): string {
   let out = ''
@@ -171,10 +170,10 @@ function pixels(rows: string[], top: number, collar: string, swap: Record<string
 
 // Two leg frames swapped as it trots; `still` stands it on the first.
 function legs(collar: string, trot: string): string {
-  if (!trot) return pixels(DOG_LEGS_A, 11, collar)
+  if (!trot) return pixels(DOG_LEGS_A, 9, collar)
   return (
-    `<g>${pixels(DOG_LEGS_A, 11, collar)}<animate attributeName="opacity" values="1;0" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>` +
-    `<g opacity="0">${pixels(DOG_LEGS_B, 11, collar)}<animate attributeName="opacity" values="0;1" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>`
+    `<g>${pixels(DOG_LEGS_A, 9, collar)}<animate attributeName="opacity" values="1;0" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>` +
+    `<g opacity="0">${pixels(DOG_LEGS_B, 9, collar)}<animate attributeName="opacity" values="0;1" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>`
   )
 }
 
@@ -182,13 +181,13 @@ function legs(collar: string, trot: string): string {
 type Pace = { dx: number; dur: number; keyTimes: string; values: (dx: number) => string; trot: string }
 const PACES: Record<Room, Pace> = {
   // Desk to desk: walk over, work a while, walk back, work again.
-  work: { dx: 14, dur: 9, keyTimes: '0;0.15;0.5;0.65;1', values: dx => `0 0;${dx} 0;${dx} 0;0 0;0 0`, trot: '0.3s' },
+  work: { dx: 20, dur: 9, keyTimes: '0;0.15;0.5;0.65;1', values: dx => `0 0;${dx} 0;${dx} 0;0 0;0 0`, trot: '0.3s' },
   // An easy stroll.
-  rest: { dx: 16, dur: 12, keyTimes: '0;0.4;0.5;0.9;1', values: dx => `0 0;${dx} 0;${dx} 0;0 0;0 0`, trot: '0.45s' },
+  rest: { dx: 22, dur: 12, keyTimes: '0;0.4;0.5;0.9;1', values: dx => `0 0;${dx} 0;${dx} 0;0 0;0 0`, trot: '0.45s' },
   // Fidgeting by the counter.
   approval: { dx: 10, dur: 5, keyTimes: '0;0.5;1', values: dx => `0 0;${dx} 0;0 0`, trot: '0.5s' },
   // Back and forth in a hurry.
-  trouble: { dx: 16, dur: 2.2, keyTimes: '0;0.5;1', values: dx => `0 0;${dx} 0;0 0`, trot: '0.18s' },
+  trouble: { dx: 24, dur: 2.2, keyTimes: '0;0.5;1', values: dx => `0 0;${dx} 0;0 0`, trot: '0.18s' },
 }
 
 function figure(m: OfficeMember): string {
@@ -218,34 +217,34 @@ function figure(m: OfficeMember): string {
 
   let body: string
   if (asleep) {
-    body = pixels(DOG_BODY, 2, collar, { E: 'K' })
+    body = pixels(DOG_BODY, 1, collar, { E: 'D', W: 'D', K: 'D' })
   } else {
-    body = pixels(DOG_BODY, 0, collar) + pixels([DOG_EAR_TIP], 11, collar) + legs(collar, walking || dx ? pace.trot : '')
+    body = pixels(DOG_BODY, 0, collar) + legs(collar, walking || dx ? pace.trot : '')
   }
   const lick =
     m.room === 'work'
       ? `<g opacity="0">${DOG_TONGUE.map(([y, x]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${DOG_PAL.P}"/>`).join('')}<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.6;0.65;0.85;0.9" dur="2.4s" repeatCount="indefinite"/></g>`
       : ''
-  const sprite = `<g transform="translate(${-12 * DOG_SCALE} ${-9 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${body}${lick}</g>`
+  const sprite = `<g transform="translate(${-12 * DOG_SCALE} ${-7 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${body}${lick}</g>`
 
   const above =
     m.room === 'approval'
-      ? `<text x="0" y="-16" font-size="10" font-weight="bold" fill="#a371f7" text-anchor="middle">?<animate attributeName="opacity" values="1;0.3;1" dur="1.2s" repeatCount="indefinite"/></text>`
+      ? `<text x="2" y="-11" font-size="9" font-weight="bold" fill="#a371f7" text-anchor="middle">?<animate attributeName="opacity" values="1;0.3;1" dur="1.2s" repeatCount="indefinite"/></text>`
       : m.room === 'trouble'
-      ? `<text x="0" y="-16" font-size="11" font-weight="bold" fill="#f85149" text-anchor="middle">!<animate attributeName="opacity" values="1;0.2;1" dur="0.6s" repeatCount="indefinite"/></text>`
+      ? `<text x="2" y="-11" font-size="10" font-weight="bold" fill="#f85149" text-anchor="middle">!<animate attributeName="opacity" values="1;0.2;1" dur="0.6s" repeatCount="indefinite"/></text>`
       : asleep
-        ? `<text x="8" y="-6" font-size="8" fill="${GRAY}">z<animate attributeName="opacity" values="0;1;0" dur="2s" repeatCount="indefinite"/></text>`
+        ? `<text x="8" y="-3" font-size="7" fill="${GRAY}">z<animate attributeName="opacity" values="0;1;0" dur="2s" repeatCount="indefinite"/></text>`
         : m.status === 'waiting' || m.status === 'idle'
-          ? `<text x="8" y="-14" font-size="9" fill="${GRAY}">…<animate attributeName="opacity" values="0.2;1;0.2" dur="1.6s" repeatCount="indefinite"/></text>`
+          ? `<text x="7" y="-10" font-size="8" fill="${GRAY}">…<animate attributeName="opacity" values="0.2;1;0.2" dur="1.6s" repeatCount="indefinite"/></text>`
           : ''
 
   return [
     `<g transform="translate(${m.x} ${m.y})"${faded}>${walk}`,
     `<g>${stroll}`,
-    asleep ? '' : `<ellipse cx="0" cy="6" rx="12" ry="1.8" fill="#000" opacity="0.18"/>`,
+    asleep ? '' : `<ellipse cx="0" cy="4" rx="11" ry="1.4" fill="#000" opacity="0.18"/>`,
     `<g transform="scale(${walkFacing} 1)">${turn}${sprite}</g>`,
     above,
-    `<text x="0" y="${asleep ? 21 : 16}" font-size="7.5" text-anchor="middle" fill="${GRAY}">${esc(m.isMain ? 'Claude' : short(m.name))}</text>`,
+    `<text x="0" y="${asleep ? 14 : 12}" font-size="7" text-anchor="middle" fill="${GRAY}">${esc(m.isMain ? 'Claude' : short(m.name))}</text>`,
     '</g></g>',
   ].join('')
 }
