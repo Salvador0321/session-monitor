@@ -44,6 +44,16 @@ function slot(room: Room, i: number): { x: number; y: number } {
   return { x: r.x + 26 + (i % 2) * 50, y: r.y + 80 + Math.floor(i / 2) * 44 }
 }
 
+// The long cushion along the bottom of the break room, and its three places.
+const BED_Y = 118
+const BED_SPOTS = 3
+function bedSpot(j: number): { x: number; y: number } {
+  const r = ROOMS.find(one => one.id === 'rest')!
+  return { x: r.x + 22 + j * 34, y: r.y + BED_Y + 1 }
+}
+
+const isAsleep = (status: string) => status === 'completed' || status === 'killed'
+
 type Who = { id: string; name: string; status: string; isMain?: boolean }
 
 export type Move = { fx: number; fy: number; x: number; y: number; at: number }
@@ -61,11 +71,21 @@ export function layoutOffice(
   const byRoom: Record<Room, Who[]> = { work: [], approval: [], rest: [], trouble: [] }
   for (const p of people) byRoom[roomOf(p.status)].push(p)
   const out: OfficeMember[] = []
+  const seated: { p: Who; room: Room; at: { x: number; y: number } }[] = []
   for (const room of ROOM_IDS) {
-    // The main session first; in the break room the latest arrivals.
-    const list = room === 'rest' ? [...byRoom[room].filter(p => p.isMain), ...byRoom[room].filter(p => !p.isMain).slice(-(PER_ROOM - 1))] : byRoom[room].slice(0, PER_ROOM)
-    list.slice(0, PER_ROOM).forEach((p, i) => {
-      const { x, y } = slot(room, i)
+    if (room === 'rest') {
+      // Awake: the main session first, then the latest, on the top row; asleep: the latest, on the cushion.
+      const awake = byRoom.rest.filter(p => !isAsleep(p.status))
+      const asleep = byRoom.rest.filter(p => isAsleep(p.status))
+      ;[...awake.filter(p => p.isMain), ...awake.filter(p => !p.isMain).reverse()].slice(0, 2).forEach((p, i) => seated.push({ p, room, at: slot(room, i) }))
+      asleep.slice(-BED_SPOTS).forEach((p, j) => seated.push({ p, room, at: bedSpot(j) }))
+      continue
+    }
+    byRoom[room].slice(0, PER_ROOM).forEach((p, i) => seated.push({ p, room, at: slot(room, i) }))
+  }
+  {
+    seated.forEach(({ p, room, at }) => {
+      const { x, y } = at
       const was = prev.get(p.id)
       if (was && (was.x !== x || was.y !== y)) moves.set(p.id, { fx: was.x, fy: was.y, x, y, at: now })
       const mv = moves.get(p.id)
@@ -174,8 +194,9 @@ const PACES: Record<Room, Pace> = {
 function figure(m: OfficeMember): string {
   const collar = m.isMain ? MAIN_HEX : STATUS_HEX[m.status] ?? GRAY
   const walking = m.fx !== undefined && m.fy !== undefined
-  const asleep = m.status === 'completed' || m.status === 'killed'
-  const faded = asleep && !m.isMain ? ' opacity="0.6"' : ''
+  const asleep = isAsleep(m.status)
+  // Asleep on the cushion: told by closed eyes and the z, drawn solid so the cushion stays beneath.
+  const faded = ''
   const pace = PACES[m.room]
   const begin = walking ? `${WALK_S}s` : `${(seed(m.id) % 20) / 10}s`
   const dx = asleep ? 0 : pace.dx
@@ -221,10 +242,10 @@ function figure(m: OfficeMember): string {
   return [
     `<g transform="translate(${m.x} ${m.y})"${faded}>${walk}`,
     `<g>${stroll}`,
-    `<ellipse cx="0" cy="${asleep ? 5 : 6}" rx="12" ry="1.8" fill="#000" opacity="0.18"/>`,
+    asleep ? '' : `<ellipse cx="0" cy="6" rx="12" ry="1.8" fill="#000" opacity="0.18"/>`,
     `<g transform="scale(${walkFacing} 1)">${turn}${sprite}</g>`,
     above,
-    `<text x="0" y="16" font-size="7.5" text-anchor="middle" fill="${GRAY}">${esc(m.isMain ? 'Claude' : short(m.name))}</text>`,
+    `<text x="0" y="${asleep ? 21 : 16}" font-size="7.5" text-anchor="middle" fill="${GRAY}">${esc(m.isMain ? 'Claude' : short(m.name))}</text>`,
     '</g></g>',
   ].join('')
 }
@@ -271,11 +292,19 @@ function restRoom(x: number): string {
     px(x + 71, 24, 1, 18, '#a9b4bf') +
     px(x + 54.5, 24, 1, 18, '#a9b4bf') +
     `<rect x="${x + 42}" y="29" width="7" height="2" fill="#fff" opacity="0.9"><animate attributeName="x" values="${x + 40};${x + 46};${x + 40}" dur="14s" repeatCount="indefinite"/></rect>`
+  const shelf =
+    px(x + 8, FLOOR_Y - 14, 22, 2, '#9a7350') +
+    px(x + 10, FLOOR_Y - 20, 4, 6, '#d97757') +
+    px(x + 15, FLOOR_Y - 19, 3, 5, '#58a6ff') +
+    px(x + 19, FLOOR_Y - 21, 4, 7, '#3f8f4a') +
+    px(x + 8, FLOOR_Y - 2, 22, 3, '#7a5a3e')
   const cushion =
-    `<rect x="${x + 8}" y="${FLOOR_Y - 6}" width="26" height="8" rx="3" fill="#c98b8b"/>` +
-    `<rect x="${x + 10}" y="${FLOOR_Y - 5}" width="22" height="3" rx="1.5" fill="#e0a8a8"/>`
+    `<rect x="${x + 4}" y="${BED_Y}" width="104" height="14" rx="6" fill="#c98b8b"/>` +
+    `<rect x="${x + 7}" y="${BED_Y + 2}" width="98" height="6" rx="3" fill="#e0a8a8"/>` +
+    px(x + 38, BED_Y + 1, 1, 12, '#b57878', ' opacity="0.6"') +
+    px(x + 72, BED_Y + 1, 1, 12, '#b57878', ' opacity="0.6"')
   const bowl = px(x + 84, FLOOR_Y - 2, 10, 3, '#d97757') + px(x + 85, FLOOR_Y - 3, 8, 1, '#8a5a3a')
-  return window + cushion + bowl + plant(x + 98, FLOOR_Y - 14)
+  return window + shelf + cushion + bowl + plant(x + 98, FLOOR_Y - 14)
 }
 
 function troubleRoom(x: number): string {
