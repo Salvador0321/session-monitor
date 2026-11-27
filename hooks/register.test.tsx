@@ -224,14 +224,16 @@ test('the office: Claude and agents in their rooms, walking when they move', asy
   expect(svg).toContain('問題対応中')
   expect(svg).toContain('>Claude<')
   expect(svg).toContain('>Explo…<')
-  expect(svg).not.toContain('from="')
+  expect(svg).not.toContain('<animateMotion')
   await ui.unmount()
 
   // The main session takes a turn: Claude walks from the waiting room to work.
   await $.prompt.submit({ text: 'go' } as never)
   const ui2 = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const svg2 = (await ui2.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('問題対応中')) ?? ''
-  expect(svg2).toContain('from="')
+  // Through the corridor: out of the break room's door and in at the work room's.
+  expect(svg2).toContain('<animateMotion')
+  expect(svg2).toContain('L132 163 L132 136')
   await ui2.unmount()
 
   // The terminal has no SVG: the agents are a list there.
@@ -260,12 +262,13 @@ test('approval: a call put to the person sends its dog to the approval room', as
   release()
 })
 
-test('the break room: sleeping dogs lie on the cushion', async ($, on) => {
+test('the break room: everyone sleeps on the cushion', async ($, on) => {
   engine(on, { mcpWorks: true })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('休憩中')) ?? ''
-  // The finished agent ('done one') lies at the cushion's first place: x 4+30, y 154+118+2.
-  expect(svg).toContain('<g transform="translate(34 274)">')
+  // Claude lies at the cushion's first place (x 4+34, y 172+96+4), the finished agent at the second.
+  expect(svg).toContain('<g transform="translate(38 272)">')
+  expect(svg).toContain('<g transform="translate(90 272)">')
   await ui.unmount()
 })
