@@ -313,3 +313,22 @@ test('a finished agent walks to the break room; the others stay put', async ($, 
   expect(after).toMatch(/<set attributeName="opacity" to="1" begin="[0-9.]+s" fill="freeze"\/>/)
   expect(after).toContain(`<g transform="translate(${spotOfTwo})">`)
 })
+
+test('the office drawing stays the same between changes, so its frame is not reloaded', async ($, on) => {
+  const live = { usd: 1, five: 10, ctx: 10 }
+  engine(on, { mcpWorks: true, live })
+  on('session.measure', (_: unknown, e: any) => ({ changed: e.changed }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const svgOf = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const src = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((s: string) => s.includes('休憩中')) ?? ''
+    await ui.unmount()
+    return src
+  }
+  const first = await svgOf()
+  // A refresh that changes only figures outside the office (cost, context).
+  live.usd = 2
+  live.ctx = 20
+  await $.session.measure({ changed: [] } as never)
+  expect(await svgOf()).toBe(first)
+})

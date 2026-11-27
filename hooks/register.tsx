@@ -44,6 +44,11 @@ let officePrev = new Map<string, { x: number; y: number }>()
 const officeMoves = new Map<string, Move>()
 // Each dog's spot in its room, kept while it stays there.
 const officeSeats = new Map<string, number>()
+// The office drawing only changes when someone moves or changes state: the time it last
+// did is what its animations count from, so between changes the drawing stays the same
+// and the frame is not reloaded (no flicker, no jumps).
+let officeKey = ''
+let officeAt = 0
 
 const STATUS_JA: Record<string, string> = {
   pending: '開始待ち',
@@ -252,6 +257,12 @@ async function refresh($: EngineInterface, withMcp: boolean): Promise<Snapshot> 
   officePrev = new Map(s.office.map(m => [m.id, { x: m.x, y: m.y }]))
   s.officeCounts = { work: 0, approval: 0, rest: 0, trouble: 0 }
   for (const p of people) s.officeCounts[roomOf(p.status)] += 1
+  const key = JSON.stringify([s.office.map(m => [m.id, m.status, m.x, m.y, m.fx, m.fy]), s.officeCounts])
+  if (key !== officeKey) {
+    officeKey = key
+    officeAt = s.updatedAt
+  }
+  s.officeAt = officeAt
   await update($, snap, () => s)
   if (withMcp) {
     await alertPlan($, s.planWindows)
@@ -606,7 +617,7 @@ export const register: Register = on => {
             {s.agentsNote ? <Text color="warning">{s.agentsNote}</Text> : null}
             {Svg && s.office && s.officeCounts ? (
               <Svg
-                source={officeSvg(s.office, s.officeCounts, s.updatedAt)}
+                source={officeSvg(s.office, s.officeCounts, s.officeAt ?? s.updatedAt)}
                 // Drawn in a frame of its own so its animations run; as a plain image they stand still.
                 isInteractive
                 width={officeW}
