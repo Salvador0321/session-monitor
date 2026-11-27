@@ -574,6 +574,8 @@ export const register: Register = on => {
       )
     }
 
+    // A frame takes no width by itself: about 8px a column of the pane's body, within reason.
+    const officeW = Math.max(300, Math.min(760, Math.round((e.props.bodyColumns || 50) * 8) - 24))
     return (
       <Box flexDirection="column" gap={1}>
         <Box flexDirection="column" borderStyle="round" borderColor="promptBorder" paddingX={1} paddingY={1} gap={1}>
@@ -607,6 +609,8 @@ export const register: Register = on => {
                 source={officeSvg(s.office, s.officeCounts, s.updatedAt)}
                 // Drawn in a frame of its own so its animations run; as a plain image they stand still.
                 isInteractive
+                width={officeW}
+                height={Math.round((officeW * 308) / 360)}
                 alt={`作業中 ${s.officeCounts.work}匹、承認待ち ${s.officeCounts.approval}匹、休憩中 ${s.officeCounts.rest}匹、問題対応中 ${s.officeCounts.trouble}匹`}
               />
             ) : null}
