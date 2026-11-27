@@ -28,7 +28,7 @@ const DOORS: Door[] = [
   { a: 'work', b: 'approval', x: WALL_X, y: 118, isVertical: true },
   { a: 'rest', b: 'trouble', x: WALL_X, y: 268, isVertical: true },
   { a: 'work', b: 'rest', x: 140, y: WALL_Y, isVertical: false },
-  { a: 'approval', b: 'trouble', x: 220, y: WALL_Y, isVertical: false },
+  { a: 'approval', b: 'trouble', x: 310, y: WALL_Y, isVertical: false },
 ]
 
 const GRAY = '#8b919c'
@@ -135,7 +135,7 @@ function seed(id: string): number {
 
 // ---- The dog, after the person's pixel art: outlined, a smiling open mouth, brown
 // eyes with a shine, long dark ears, tan brows, chest and paws, and a starry diaper.
-// Side on, facing right, 32 wide, slim and long: the back rises smoothly into the neck, the ear hangs over it.
+// Side on, facing right, 31 wide, the head raised on a thin, long neck: the back rises smoothly into the neck, the ear hangs over it.
 const DOG_PAL: Record<string, string> = {
   O: '#2a1812',
   B: '#7a4426',
@@ -151,39 +151,42 @@ const DOG_PAL: Record<string, string> = {
   S: '#7fb2e6',
 }
 const DOG_BODY = [
-  '....................OOOO........',
-  '...................OBBBBOO......',
-  '..................OBBTBBBBO.....',
-  '.................OEEBBBWYBO.....',
-  '................OEFEEBBBYYBOO...',
-  '...............OEFEFEBBBBBTTNO..',
-  '..............OEEFEFEOBBBTTPPO..',
-  '....OO.......OBEEFEFOOBTTTTOO...',
-  '...OFFO...OOOBBEEFECCTTTO.......',
-  '...OFMOOOOBBBBBBEEFOTTTO........',
-  '...OUUUUBBBBMBBBBBBBTTO.........',
-  '...OUSUUSBBBBBBBBBBBBO..........',
-  '....OUUUOOOOOOOOOOOOO...........',
+  '......................OOOO.....',
+  '.....................OBBBBO....',
+  '...................OOBTBBTBO...',
+  '..................OEEBBWYBBBO..',
+  '.................OEEEBBYYBBBBO.',
+  '................OEEEEBBBBBTTNNO',
+  '................OEEEEOBBTTPPPO.',
+  '...............OEEEEOBTTTTOO...',
+  '...............OEEFOTTTO.......',
+  '..OO..........OBEEFOTTO........',
+  '.OFFO........OBBEFOTTO.........',
+  'OFFMOOOOOOOOOBBBEFCCO..........',
+  'OFMBBBMBBBBBBBBBEFTTO..........',
+  '.OUUUUBBBBMBBBBBBBTTO..........',
+  '.OUSUUBBBBBBBBBBBBBO...........',
+  '.OUUUSBBBBBBBBBBBBBO...........',
+  '..OUUUOOOOOOOOOOOOO............',
 ]
 const DOG_LEGS_A = [
-  '....OTTO..........OTTO..........',
-  '....OOOO..........OOOO..........',
+  '...OTTO.........OTTO...........',
+  '...OOOO.........OOOO...........',
 ]
 const DOG_LEGS_B = [
-  '...OTTO..........OTTO...........',
-  '...OOOO............OOOO.........',
+  '..OTTO.........OTTO............',
+  '..OOOO...........OOOO..........',
 ]
 // Asleep: lying flat, eyes shut, the ear over the cheek, paws out in front.
 const DOG_SLEEP = [
-  '..............OOOOOO............',
-  '..........OOOOBBBBBBOO..........',
-  '.OO.....OOBBBBBBBBBBBBOO........',
-  'OFFO..OOBBBBMBBBBBBOEEEBOOO.....',
-  'OFMBOOBBBBBBBBBBBBOEEFEBBBBOO...',
-  '.OUUUUBBBBBMBBBBBOEEFFEBTTTTNO..',
-  '.OUSUUBBBBBBBBBBOEEFFEOOTTTTO...',
-  '.OUUUSBBBBBBBOTTOEFFOOOOOOOO....',
-  '..OOOOOOOOOOOTTTTOOOO...........',
+  '..........OOOOOOOO.............',
+  '.OO.....OOBBBBBBBBOOO..........',
+  'OFFO..OOBBBBMBBBBBOEEOOO.......',
+  'OFMBOOBBBBBBBBBBBOEEEEBBOO.....',
+  '.OUUUUBBBBBMBBBBOEEEFBOOBBOO...',
+  '.OUSUUBBBBBBBBBOEEEFFBTTTTNO...',
+  '.OUUUSBBBBBBBOTTOEFFOOTTTTO....',
+  '..OOOOOOOOOOOTTTTOOOOOOOOO.....',
 ]
 const DOG_SCALE = 1.8
 
@@ -202,10 +205,10 @@ function pixels(rows: string[], top: number, collar: string, swap: Record<string
 
 // Two leg frames swapped as it trots; `still` stands it on the first.
 function legs(collar: string, trot: string): string {
-  if (!trot) return pixels(DOG_LEGS_A, 13, collar)
+  if (!trot) return pixels(DOG_LEGS_A, 17, collar)
   return (
-    `<g>${pixels(DOG_LEGS_A, 13, collar)}<animate attributeName="opacity" values="1;0" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>` +
-    `<g opacity="0">${pixels(DOG_LEGS_B, 13, collar)}<animate attributeName="opacity" values="0;1" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>`
+    `<g>${pixels(DOG_LEGS_A, 17, collar)}<animate attributeName="opacity" values="1;0" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>` +
+    `<g opacity="0">${pixels(DOG_LEGS_B, 17, collar)}<animate attributeName="opacity" values="0;1" dur="${trot}" calcMode="discrete" repeatCount="indefinite"/></g>`
   )
 }
 
@@ -241,8 +244,10 @@ function doorSteps(from: Room, to: Room): string {
   if (!d) return ''
   const r = ROOMS.find(one => one.id === from)!
   const sign = d.isVertical ? (r.x < d.x ? -1 : 1) : r.y + 4 < d.y ? -1 : 1
-  const [ax, ay, bx, by] = d.isVertical ? [d.x + sign * 12, d.y, d.x - sign * 12, d.y] : [d.x, d.y + sign * 12, d.x, d.y - sign * 12]
-  return ` L${ax} ${ay} L${bx} ${by}`
+  if (d.isVertical) return ` L${d.x + sign * 12} ${d.y} L${d.x - sign * 12} ${d.y}`
+  const lowerFloor = d.y + FLOOR_Y + 8
+  const steps = [WALL_Y - 12, WALL_Y + 6, lowerFloor]
+  return (sign < 0 ? steps : [...steps].reverse()).map(y => ` L${d.x} ${y}`).join('')
 }
 
 function walkPath(fx: number, fy: number, x: number, y: number): string {
@@ -279,14 +284,14 @@ function figure(m: OfficeMember): string {
     : ''
 
   const sprite = asleep
-    ? `<g transform="translate(${-16 * DOG_SCALE} ${-6 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${pixels(DOG_SLEEP, 0, collar)}</g>`
-    : `<g transform="translate(${-16 * DOG_SCALE} ${-11 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${pixels(DOG_BODY, 0, collar)}${legs(collar, walking || dx ? pace.trot : '')}</g>`
+    ? `<g transform="translate(${-15 * DOG_SCALE} ${-5 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${pixels(DOG_SLEEP, 0, collar)}</g>`
+    : `<g transform="translate(${-16 * DOG_SCALE} ${-15 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${pixels(DOG_BODY, 0, collar)}${legs(collar, walking || dx ? pace.trot : '')}</g>`
 
   const above =
     m.room === 'approval'
-      ? `<text x="10" y="-22" font-size="13" font-weight="bold" fill="#a371f7" text-anchor="middle">?<animate attributeName="opacity" values="1;0.3;1" dur="1.2s" repeatCount="indefinite"/></text>`
+      ? `<text x="14" y="-29" font-size="13" font-weight="bold" fill="#a371f7" text-anchor="middle">?<animate attributeName="opacity" values="1;0.3;1" dur="1.2s" repeatCount="indefinite"/></text>`
       : m.room === 'trouble'
-        ? `<text x="10" y="-22" font-size="14" font-weight="bold" fill="#f85149" text-anchor="middle">!<animate attributeName="opacity" values="1;0.2;1" dur="0.6s" repeatCount="indefinite"/></text>`
+        ? `<text x="14" y="-29" font-size="14" font-weight="bold" fill="#f85149" text-anchor="middle">!<animate attributeName="opacity" values="1;0.2;1" dur="0.6s" repeatCount="indefinite"/></text>`
         : asleep
           ? `<text x="20" y="-10" font-size="11" fill="${GRAY}">z<animate attributeName="opacity" values="0;1;0" dur="2s" repeatCount="indefinite"/></text>`
           : ''
@@ -368,11 +373,11 @@ function troubleRoom(x: number): string {
     px(x + 52 + WIDE / 2, 30, 12, 3, '#555') +
     `<rect x="${x + 54 + WIDE / 2}" y="22" width="8" height="8" rx="2" fill="#f85149"><animate attributeName="opacity" values="1;0.25;1" dur="0.8s" repeatCount="indefinite"/></rect>`
   const toolbox =
-    px(x + 80 + WIDE, FLOOR_Y - 8, 20, 9, '#d6453b') +
-    px(x + 80 + WIDE, FLOOR_Y - 5, 20, 1, '#a8322a') +
-    px(x + 86 + WIDE, FLOOR_Y - 11, 8, 1, '#555') +
-    px(x + 86 + WIDE, FLOOR_Y - 11, 1, 3, '#555') +
-    px(x + 93 + WIDE, FLOOR_Y - 11, 1, 3, '#555')
+    px(x + 92, FLOOR_Y - 8, 20, 9, '#d6453b') +
+    px(x + 92, FLOOR_Y - 5, 20, 1, '#a8322a') +
+    px(x + 98, FLOOR_Y - 11, 8, 1, '#555') +
+    px(x + 98, FLOOR_Y - 11, 1, 3, '#555') +
+    px(x + 105, FLOOR_Y - 11, 1, 3, '#555')
   const hazard = Array.from({ length: Math.floor((ROOM_W - 10) / 14) }, (_, i) => px(x + 6 + i * 14, 146, 7, 2, '#f2c744', ' opacity="0.7"')).join('')
   return sign + lamp + toolbox + hazard
 }
@@ -442,7 +447,12 @@ export function officeSvg(members: OfficeMember[], counts: Record<Room, number>)
     DOORS.map(d =>
       d.isVertical
         ? `<rect x="${d.x - 3}" y="${d.y - DOOR_W / 2 - 2}" width="6" height="3" fill="#9a7350"/><rect x="${d.x - 3}" y="${d.y + DOOR_W / 2 - 1}" width="6" height="3" fill="#9a7350"/>`
-        : `<rect x="${d.x - DOOR_W / 2 - 2}" y="${d.y - 3}" width="3" height="6" fill="#9a7350"/><rect x="${d.x + DOOR_W / 2 - 1}" y="${d.y - 3}" width="3" height="6" fill="#9a7350"/>`,
+        : // The doorway in the lower room's back wall, framed, its floor meeting the room's.
+          `<rect x="${d.x - DOOR_W / 2}" y="${d.y + 2}" width="${DOOR_W}" height="${FLOOR_Y - 5}" fill="#6b5644" opacity="0.28"/>` +
+          `<rect x="${d.x - DOOR_W / 2 - 3}" y="${d.y + 1}" width="3" height="${FLOOR_Y - 3}" fill="#9a7350"/>` +
+          `<rect x="${d.x + DOOR_W / 2}" y="${d.y + 1}" width="3" height="${FLOOR_Y - 3}" fill="#9a7350"/>` +
+          // and the sill on the upper room's floor.
+          `<rect x="${d.x - DOOR_W / 2}" y="${d.y - 4}" width="${DOOR_W}" height="3" fill="#9a7350" opacity="0.8"/>`,
     ).join('')
   const people = members.map(m => figure(m)).join('')
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 308" font-family="sans-serif">${rooms}${house}${people}</svg>`
