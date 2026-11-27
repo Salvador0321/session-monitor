@@ -41,6 +41,7 @@ function engine(
   })
   on('clock.now', () => ({ value: NOW }))
   on('clock.every', () => ({ value: undefined }))
+  on('clock.after', () => ({ value: undefined }))
   on('env.get', () => ({ value: 'C:\\Local' }))
   on('fs.write', (_: unknown, e: { path: string; text: string }) => {
     files[e.path.split(/[\\/]/).pop() ?? ''] = e.text
@@ -219,7 +220,7 @@ test('the office: Claude and agents in their rooms, walking when they move', asy
   engine(on, { mcpWorks: true })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('問題対応中')) ?? ''
+  const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').filter((src: string) => src.includes('問題対応中')).pop() ?? ''
   expect(svg).toContain('休憩中')
   expect(svg).toContain('問題対応中')
   expect(svg).toContain('>Claude<')
@@ -232,7 +233,7 @@ test('the office: Claude and agents in their rooms, walking when they move', asy
   // The main session takes a turn: Claude walks from the waiting room to work.
   await $.prompt.submit({ text: 'go' } as never)
   const ui2 = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const svg2 = (await ui2.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('問題対応中')) ?? ''
+  const svg2 = (await ui2.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').filter((src: string) => src.includes('問題対応中')).pop() ?? ''
   // Through the door between the break room and the work room.
   expect(svg2).toContain('<animateMotion')
   expect(svg2).toContain('L140 168 L140 140')
@@ -258,7 +259,7 @@ test('approval: a call put to the person sends its dog to the approval room', as
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.check({ tool: 'Bash', input: { command: 'rm -rf build' }, tool_use_id: 'tu1' } as never)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('承認待ち')) ?? ''
+  const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').filter((src: string) => src.includes('承認待ち')).pop() ?? ''
   expect(svg).toContain('承認待ち')
   const alt = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.alt ?? '').find((a: string) => a.includes('承認待ち')) ?? ''
   expect(alt).toContain('承認待ち 1匹')
@@ -270,7 +271,7 @@ test('the break room: everyone sleeps on the cushion', async ($, on) => {
   engine(on, { mcpWorks: true })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('休憩中')) ?? ''
+  const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').filter((src: string) => src.includes('休憩中')).pop() ?? ''
   // Claude lies at the cushion's first place (x 4+30, y 150+96+4), the finished agent at the second.
   expect(svg).toContain('<g transform="translate(34 250)">')
   expect(svg).toContain('<g transform="translate(91 250)">')
@@ -286,7 +287,7 @@ test('a finished agent walks to the break room; the others stay put', async ($, 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const svgOf = async () => {
     const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-    const src = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((s: string) => s.includes('休憩中')) ?? ''
+    const src = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').filter((s: string) => s.includes('休憩中')).pop() ?? ''
     await ui.unmount()
     return src
   }
@@ -321,7 +322,7 @@ test('the office drawing stays the same between changes, so its frame is not rel
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const svgOf = async () => {
     const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-    const src = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((s: string) => s.includes('休憩中')) ?? ''
+    const src = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').filter((s: string) => s.includes('休憩中')).pop() ?? ''
     await ui.unmount()
     return src
   }
@@ -331,4 +332,21 @@ test('the office drawing stays the same between changes, so its frame is not rel
   live.ctx = 20
   await $.session.measure({ changed: [] } as never)
   expect(await svgOf()).toBe(first)
+})
+
+test('a change loads in the hidden frame first; the shown one stays until the swap', async ($, on) => {
+  const agents: any[] = [{ id: 'h1', name: 'Hider', label: 'x', type: 'x', status: 'running', tokenCount: 1 }]
+  engine(on, { mcpWorks: true, agents })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.turn.complete({ turnId: 't', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' } as never)
+  agents[0].status = 'completed'
+  await $.turn.complete({ turnId: 't2', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' } as never)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const frames = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').filter((s: string) => s.includes('休憩中'))
+  expect(frames).toHaveLength(2)
+  expect(frames[0]).not.toBe(frames[1])
+  // One frame shown, the other (the new drawing, until the swap) kept out of sight.
+  const shown = await Promise.all(['office-a', 'office-b'].map(async k => ((await ui.find({ type: 'Box', key: k } as never)) as any)?.props?.display))
+  expect(shown.sort()).toEqual(['flex', 'none'])
+  await ui.unmount()
 })

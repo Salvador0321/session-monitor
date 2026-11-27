@@ -3,7 +3,7 @@ import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
 import { layoutOffice, officeSvg, roomOf } from './office'
 import type { Move } from './office'
-import type { AgentRowData, CacheInfo, PlanWindow, Snapshot, TurnDelta, TurnRecord } from '../types'
+import type { OfficeMember, AgentRowData, CacheInfo, PlanWindow, Snapshot, TurnDelta, TurnRecord } from '../types'
 
 const PANE = 'session-monitor'
 const TITLE = 'セッションモニター'
@@ -21,6 +21,13 @@ const snap = atom({ plugin: 'session-monitor', key: 'snap' } as const, null, {
 
 const detailOpen = atom({ plugin: 'session-monitor', key: 'detailOpen' } as const, false)
 // Each turn's spend, matched to its duration line in the transcript.
+// Two frames for the office: a new drawing loads in the hidden one, which is shown once
+// it has had time to load, so a change never flashes an empty frame.
+const officeShow = atom({ plugin: 'session-monitor', key: 'officeShow' } as const, 'a')
+const OFFICE_SWAP_MS = 500
+type OfficeScene = { office: OfficeMember[]; counts: { work: number; approval: number; rest: number; trouble: number }; at: number }
+const officeSlots: { a?: OfficeScene; b?: OfficeScene } = {}
+let officeSlotShown: 'a' | 'b' = 'a'
 const turns = atom({ plugin: 'session-monitor', key: 'turns' } as const, [], { shape: 'turns-1' })
 
 let stopTimer: (() => void) | undefined
@@ -261,6 +268,17 @@ async function refresh($: EngineInterface, withMcp: boolean): Promise<Snapshot> 
   if (key !== officeKey) {
     officeKey = key
     officeAt = s.updatedAt
+    const scene = { office: s.office, counts: s.officeCounts, at: officeAt }
+    if (!officeSlots.a) {
+      officeSlots.a = scene
+    } else {
+      const hidden = officeSlotShown === 'a' ? 'b' : 'a'
+      officeSlots[hidden] = scene
+      $.clock.after(OFFICE_SWAP_MS, () => {
+        officeSlotShown = hidden
+        void update($, officeShow, () => hidden).catch(() => undefined)
+      })
+    }
   }
   s.officeAt = officeAt
   await update($, snap, () => s)
@@ -585,6 +603,7 @@ export const register: Register = on => {
       )
     }
 
+    const shownSlot = await read($, officeShow)
     // A frame takes no width by itself: about 8px a column of the pane's body, within reason.
     const officeW = Math.max(300, Math.min(760, Math.round((e.props.bodyColumns || 50) * 8) - 24))
     return (
@@ -615,16 +634,24 @@ export const register: Register = on => {
               <Text color={working > 0 ? 'success' : 'subtle'}>{working > 0 ? `${working}件 作業中` : 'お休み中'}</Text>
             </Box>
             {s.agentsNote ? <Text color="warning">{s.agentsNote}</Text> : null}
-            {Svg && s.office && s.officeCounts ? (
-              <Svg
-                source={officeSvg(s.office, s.officeCounts, s.officeAt ?? s.updatedAt)}
-                // Drawn in a frame of its own so its animations run; as a plain image they stand still.
-                isInteractive
-                width={officeW}
-                height={Math.round((officeW * 308) / 360)}
-                alt={`作業中 ${s.officeCounts.work}匹、承認待ち ${s.officeCounts.approval}匹、休憩中 ${s.officeCounts.rest}匹、問題対応中 ${s.officeCounts.trouble}匹`}
-              />
-            ) : null}
+            {Svg
+              ? (['a', 'b'] as const).map(slot => {
+                  const scene = officeSlots[slot]
+                  if (!scene) return null
+                  return (
+                    <Box key={`office-${slot}`} display={shownSlot === slot ? 'flex' : 'none'}>
+                      <Svg
+                        source={officeSvg(scene.office, scene.counts, scene.at)}
+                        // Drawn in a frame of its own so its animations run; as a plain image they stand still.
+                        isInteractive
+                        width={officeW}
+                        height={Math.round((officeW * 308) / 360)}
+                        alt={`作業中 ${scene.counts.work}匹、承認待ち ${scene.counts.approval}匹、休憩中 ${scene.counts.rest}匹、問題対応中 ${scene.counts.trouble}匹`}
+                      />
+                    </Box>
+                  )
+                })
+              : null}
             {(Svg ? [] : s.agents.slice(0, 8)).map(a => (
               <Box flexDirection="row" gap={1}>
                 {badge(a.status)}

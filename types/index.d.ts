@@ -55,6 +55,7 @@ declare module 'claude-code' {
     'session-monitor': {
       snap: Shaped<Snapshot | null>
       detailOpen: boolean
+      officeShow: 'a' | 'b'
       turns: Shaped<TurnRecord[]>
     }
   }
