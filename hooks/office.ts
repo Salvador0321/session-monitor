@@ -9,11 +9,13 @@ export const ROOM_IDS: Room[] = ['work', 'approval', 'rest', 'trouble']
 // Two by two; each room drawn in its own frame, its top at y 4.
 const ROOMS: { id: Room; label: string; x: number; y: number }[] = [
   { id: 'work', label: '作業中', x: 4, y: 0 },
-  { id: 'approval', label: '承認待ち', x: 124, y: 0 },
+  { id: 'approval', label: '承認待ち', x: 184, y: 0 },
   { id: 'rest', label: '休憩中', x: 4, y: 154 },
-  { id: 'trouble', label: '問題対応中', x: 124, y: 154 },
+  { id: 'trouble', label: '問題対応中', x: 184, y: 154 },
 ]
-const ROOM_W = 112
+const ROOM_W = 172
+// How much wider the rooms are than the 112 the furniture was laid out in.
+const WIDE = ROOM_W - 112
 const PER_ROOM = 4
 const FLOOR_Y = 50
 
@@ -41,7 +43,7 @@ export function roomOf(status: string): Room {
 // never far enough to bump into its neighbour.
 function slot(room: Room, i: number): { x: number; y: number } {
   const r = ROOMS.find(one => one.id === room)!
-  return { x: r.x + 26 + (i % 2) * 50, y: r.y + 80 + Math.floor(i / 2) * 44 }
+  return { x: r.x + 36 + (i % 2) * (ROOM_W - 72), y: r.y + 82 + Math.floor(i / 2) * 44 }
 }
 
 // The long cushion along the bottom of the break room, and its three places.
@@ -49,7 +51,7 @@ const BED_Y = 118
 const BED_SPOTS = 3
 function bedSpot(j: number): { x: number; y: number } {
   const r = ROOMS.find(one => one.id === 'rest')!
-  return { x: r.x + 22 + j * 34, y: r.y + BED_Y + 2 }
+  return { x: r.x + 30 + j * ((ROOM_W - 60) / 2), y: r.y + BED_Y + 2 }
 }
 
 const isAsleep = (status: string) => status === 'completed' || status === 'killed'
@@ -153,7 +155,7 @@ const DOG_TONGUE = [
   [5, 22],
   [6, 22],
 ]
-const DOG_SCALE = 1.1
+const DOG_SCALE = 2
 
 function pixels(rows: string[], top: number, collar: string, swap: Record<string, string> = {}): string {
   let out = ''
@@ -181,13 +183,13 @@ function legs(collar: string, trot: string): string {
 type Pace = { dx: number; dur: number; keyTimes: string; values: (dx: number) => string; trot: string }
 const PACES: Record<Room, Pace> = {
   // Desk to desk: walk over, work a while, walk back, work again.
-  work: { dx: 20, dur: 9, keyTimes: '0;0.15;0.5;0.65;1', values: dx => `0 0;${dx} 0;${dx} 0;0 0;0 0`, trot: '0.3s' },
+  work: { dx: 26, dur: 9, keyTimes: '0;0.15;0.5;0.65;1', values: dx => `0 0;${dx} 0;${dx} 0;0 0;0 0`, trot: '0.3s' },
   // An easy stroll.
-  rest: { dx: 22, dur: 12, keyTimes: '0;0.4;0.5;0.9;1', values: dx => `0 0;${dx} 0;${dx} 0;0 0;0 0`, trot: '0.45s' },
+  rest: { dx: 28, dur: 12, keyTimes: '0;0.4;0.5;0.9;1', values: dx => `0 0;${dx} 0;${dx} 0;0 0;0 0`, trot: '0.45s' },
   // Fidgeting by the counter.
-  approval: { dx: 10, dur: 5, keyTimes: '0;0.5;1', values: dx => `0 0;${dx} 0;0 0`, trot: '0.5s' },
+  approval: { dx: 14, dur: 5, keyTimes: '0;0.5;1', values: dx => `0 0;${dx} 0;0 0`, trot: '0.5s' },
   // Back and forth in a hurry.
-  trouble: { dx: 24, dur: 2.2, keyTimes: '0;0.5;1', values: dx => `0 0;${dx} 0;0 0`, trot: '0.18s' },
+  trouble: { dx: 30, dur: 2.2, keyTimes: '0;0.5;1', values: dx => `0 0;${dx} 0;0 0`, trot: '0.18s' },
 }
 
 function figure(m: OfficeMember): string {
@@ -229,22 +231,22 @@ function figure(m: OfficeMember): string {
 
   const above =
     m.room === 'approval'
-      ? `<text x="2" y="-11" font-size="9" font-weight="bold" fill="#a371f7" text-anchor="middle">?<animate attributeName="opacity" values="1;0.3;1" dur="1.2s" repeatCount="indefinite"/></text>`
+      ? `<text x="4" y="-17" font-size="13" font-weight="bold" fill="#a371f7" text-anchor="middle">?<animate attributeName="opacity" values="1;0.3;1" dur="1.2s" repeatCount="indefinite"/></text>`
       : m.room === 'trouble'
-      ? `<text x="2" y="-11" font-size="10" font-weight="bold" fill="#f85149" text-anchor="middle">!<animate attributeName="opacity" values="1;0.2;1" dur="0.6s" repeatCount="indefinite"/></text>`
+      ? `<text x="4" y="-17" font-size="14" font-weight="bold" fill="#f85149" text-anchor="middle">!<animate attributeName="opacity" values="1;0.2;1" dur="0.6s" repeatCount="indefinite"/></text>`
       : asleep
-        ? `<text x="8" y="-3" font-size="7" fill="${GRAY}">z<animate attributeName="opacity" values="0;1;0" dur="2s" repeatCount="indefinite"/></text>`
+        ? `<text x="15" y="-6" font-size="11" fill="${GRAY}">z<animate attributeName="opacity" values="0;1;0" dur="2s" repeatCount="indefinite"/></text>`
         : m.status === 'waiting' || m.status === 'idle'
-          ? `<text x="7" y="-10" font-size="8" fill="${GRAY}">…<animate attributeName="opacity" values="0.2;1;0.2" dur="1.6s" repeatCount="indefinite"/></text>`
+          ? `<text x="13" y="-15" font-size="12" fill="${GRAY}">…<animate attributeName="opacity" values="0.2;1;0.2" dur="1.6s" repeatCount="indefinite"/></text>`
           : ''
 
   return [
     `<g transform="translate(${m.x} ${m.y})"${faded}>${walk}`,
     `<g>${stroll}`,
-    asleep ? '' : `<ellipse cx="0" cy="4" rx="11" ry="1.4" fill="#000" opacity="0.18"/>`,
+    asleep ? '' : `<ellipse cx="0" cy="7" rx="20" ry="2.4" fill="#000" opacity="0.18"/>`,
     `<g transform="scale(${walkFacing} 1)">${turn}${sprite}</g>`,
     above,
-    `<text x="0" y="${asleep ? 14 : 12}" font-size="7" text-anchor="middle" fill="${GRAY}">${esc(m.isMain ? 'Claude' : short(m.name))}</text>`,
+    `<text x="0" y="${asleep ? 21 : 20}" font-size="10.5" text-anchor="middle" fill="${GRAY}">${esc(m.isMain ? 'Claude' : short(m.name))}</text>`,
     '</g></g>',
   ].join('')
 }
@@ -277,20 +279,20 @@ function workRoom(x: number): string {
     px(x + dx + 10, FLOOR_Y - 12, 8, 1, '#cfe3ff') +
     px(x + dx + 13, FLOOR_Y - 6, 4, 2, '#2b2f36')
   // A wall clock.
-  const clock = `<circle cx="${x + 100}" cy="30" r="5" fill="#f3efe6" stroke="${GRAY}" stroke-width="1"/>` + px(x + 99.5, 26.5, 1, 4, '#333') + px(x + 100, 29.5, 3, 1, '#333')
-  return desk(8, '2.2s') + desk(58, '2.9s') + clock + plant(x + 95, FLOOR_Y - 14)
+  const clock = `<circle cx="${x + 100 + WIDE}" cy="30" r="5" fill="#f3efe6" stroke="${GRAY}" stroke-width="1"/>` + px(x + 99.5 + WIDE, 26.5, 1, 4, '#333') + px(x + 100 + WIDE, 29.5, 3, 1, '#333')
+  return desk(12, '2.2s') + desk(70 + WIDE / 2, '2.9s') + clock + plant(x + 95 + WIDE, FLOOR_Y - 14)
 }
 
 function restRoom(x: number): string {
   // A window with sky, a cushion, a bowl and a plant like the ones in the photos.
   const window =
-    px(x + 46, 26, 20, 12, '#cfe8ff') +
-    px(x + 46, 26, 20, 1, '#a9b4bf') +
-    px(x + 46, 37, 20, 1, '#a9b4bf') +
-    px(x + 46, 26, 1, 12, '#a9b4bf') +
-    px(x + 65, 26, 1, 12, '#a9b4bf') +
-    px(x + 55.5, 26, 1, 12, '#a9b4bf') +
-    `<rect x="${x + 48}" y="29" width="5" height="2" fill="#fff" opacity="0.9"><animate attributeName="x" values="${x + 48};${x + 52};${x + 48}" dur="14s" repeatCount="indefinite"/></rect>`
+    px(x + 46 + WIDE / 2, 26, 20, 12, '#cfe8ff') +
+    px(x + 46 + WIDE / 2, 26, 20, 1, '#a9b4bf') +
+    px(x + 46 + WIDE / 2, 37, 20, 1, '#a9b4bf') +
+    px(x + 46 + WIDE / 2, 26, 1, 12, '#a9b4bf') +
+    px(x + 65 + WIDE / 2, 26, 1, 12, '#a9b4bf') +
+    px(x + 55.5 + WIDE / 2, 26, 1, 12, '#a9b4bf') +
+    `<rect x="${x + 48 + WIDE / 2}" y="29" width="5" height="2" fill="#fff" opacity="0.9"><animate attributeName="x" values="${x + 48 + WIDE / 2};${x + 52 + WIDE / 2};${x + 48 + WIDE / 2}" dur="14s" repeatCount="indefinite"/></rect>`
   const shelf =
     px(x + 8, FLOOR_Y - 14, 22, 2, '#9a7350') +
     px(x + 10, FLOOR_Y - 20, 4, 6, '#d97757') +
@@ -298,12 +300,12 @@ function restRoom(x: number): string {
     px(x + 19, FLOOR_Y - 21, 4, 7, '#3f8f4a') +
     px(x + 8, FLOOR_Y - 2, 22, 3, '#7a5a3e')
   const cushion =
-    `<rect x="${x + 4}" y="${BED_Y}" width="104" height="14" rx="6" fill="#c98b8b"/>` +
-    `<rect x="${x + 7}" y="${BED_Y + 2}" width="98" height="6" rx="3" fill="#e0a8a8"/>` +
-    px(x + 38, BED_Y + 1, 1, 12, '#b57878', ' opacity="0.6"') +
-    px(x + 72, BED_Y + 1, 1, 12, '#b57878', ' opacity="0.6"')
-  const bowl = px(x + 84, FLOOR_Y - 2, 10, 3, '#d97757') + px(x + 85, FLOOR_Y - 3, 8, 1, '#8a5a3a')
-  return window + shelf + cushion + bowl + plant(x + 98, FLOOR_Y - 14)
+    `<rect x="${x + 4}" y="${BED_Y}" width="${104 + WIDE}" height="14" rx="6" fill="#c98b8b"/>` +
+    `<rect x="${x + 7}" y="${BED_Y + 2}" width="${98 + WIDE}" height="6" rx="3" fill="#e0a8a8"/>` +
+    px(x + 4 + (104 + WIDE) / 3, BED_Y + 1, 1, 12, '#b57878', ' opacity="0.6"') +
+    px(x + 4 + ((104 + WIDE) * 2) / 3, BED_Y + 1, 1, 12, '#b57878', ' opacity="0.6"')
+  const bowl = px(x + 84 + WIDE, FLOOR_Y - 2, 10, 3, '#d97757') + px(x + 85 + WIDE, FLOOR_Y - 3, 8, 1, '#8a5a3a')
+  return window + shelf + cushion + bowl + plant(x + 98 + WIDE, FLOOR_Y - 14)
 }
 
 function troubleRoom(x: number): string {
@@ -312,15 +314,15 @@ function troubleRoom(x: number): string {
     px(x + 17, 30, 2, 6, '#3a2f12') +
     px(x + 17, 38, 2, 2, '#3a2f12')
   const lamp =
-    px(x + 52, 30, 12, 3, '#555') +
-    `<rect x="${x + 54}" y="22" width="8" height="8" rx="2" fill="#f85149"><animate attributeName="opacity" values="1;0.25;1" dur="0.8s" repeatCount="indefinite"/></rect>`
+    px(x + 52 + WIDE / 2, 30, 12, 3, '#555') +
+    `<rect x="${x + 54 + WIDE / 2}" y="22" width="8" height="8" rx="2" fill="#f85149"><animate attributeName="opacity" values="1;0.25;1" dur="0.8s" repeatCount="indefinite"/></rect>`
   const toolbox =
-    px(x + 80, FLOOR_Y - 8, 20, 9, '#d6453b') +
-    px(x + 80, FLOOR_Y - 5, 20, 1, '#a8322a') +
-    px(x + 86, FLOOR_Y - 11, 8, 1, '#555') +
-    px(x + 86, FLOOR_Y - 11, 1, 3, '#555') +
-    px(x + 93, FLOOR_Y - 11, 1, 3, '#555')
-  const hazard = Array.from({ length: 7 }, (_, i) => px(x + 6 + i * 14, 144, 7, 3, '#f2c744', ' opacity="0.7"')).join('')
+    px(x + 80 + WIDE, FLOOR_Y - 8, 20, 9, '#d6453b') +
+    px(x + 80 + WIDE, FLOOR_Y - 5, 20, 1, '#a8322a') +
+    px(x + 86 + WIDE, FLOOR_Y - 11, 8, 1, '#555') +
+    px(x + 86 + WIDE, FLOOR_Y - 11, 1, 3, '#555') +
+    px(x + 93 + WIDE, FLOOR_Y - 11, 1, 3, '#555')
+  const hazard = Array.from({ length: Math.floor((ROOM_W - 10) / 14) }, (_, i) => px(x + 6 + i * 14, 146, 7, 2, '#f2c744', ' opacity="0.7"')).join('')
   return sign + lamp + toolbox + hazard
 }
 
@@ -338,19 +340,19 @@ function approvalRoom(x: number): string {
     px(-5, 0, 10, 1, '#c7972a') +
     `<animateTransform attributeName="transform" type="rotate" values="0;-14;12;-8;0;0" keyTimes="0;0.04;0.08;0.12;0.16;1" dur="3s" repeatCount="indefinite"/></g></g>`
   const lamp =
-    px(x + 52, 30, 12, 3, '#555') +
-    `<rect x="${x + 54}" y="22" width="8" height="8" rx="2" fill="#a371f7"><animate attributeName="opacity" values="1;0.35;1" dur="1.4s" repeatCount="indefinite"/></rect>`
+    px(x + 52 + WIDE / 2, 30, 12, 3, '#555') +
+    `<rect x="${x + 54 + WIDE / 2}" y="22" width="8" height="8" rx="2" fill="#a371f7"><animate attributeName="opacity" values="1;0.35;1" dur="1.4s" repeatCount="indefinite"/></rect>`
   const notice =
-    px(x + 76, 22, 16, 20, '#f3efe6') +
-    px(x + 76, 22, 16, 1, '#a9b4bf') +
-    px(x + 79, 26, 10, 1, '#8b919c') +
-    px(x + 79, 29, 8, 1, '#8b919c') +
-    px(x + 79, 32, 10, 1, '#8b919c') +
-    px(x + 82, 36, 4, 4, '#a371f7')
+    px(x + 76 + WIDE, 22, 16, 20, '#f3efe6') +
+    px(x + 76 + WIDE, 22, 16, 1, '#a9b4bf') +
+    px(x + 79 + WIDE, 26, 10, 1, '#8b919c') +
+    px(x + 79 + WIDE, 29, 8, 1, '#8b919c') +
+    px(x + 79 + WIDE, 32, 10, 1, '#8b919c') +
+    px(x + 82 + WIDE, 36, 4, 4, '#a371f7')
   const bench =
-    px(x + 66, FLOOR_Y - 6, 38, 3, '#7a5a3e') +
-    px(x + 68, FLOOR_Y - 3, 2, 4, '#5e4430') +
-    px(x + 100, FLOOR_Y - 3, 2, 4, '#5e4430')
+    px(x + 66 + WIDE / 2, FLOOR_Y - 6, 38 + WIDE / 2, 3, '#7a5a3e') +
+    px(x + 68 + WIDE / 2, FLOOR_Y - 3, 2, 4, '#5e4430') +
+    px(x + 100 + WIDE, FLOOR_Y - 3, 2, 4, '#5e4430')
   return counter + bell + lamp + notice + bench
 }
 
@@ -363,13 +365,13 @@ export function officeSvg(members: OfficeMember[], counts: Record<Room, number>)
       `<g transform="translate(${r.x} ${r.y})">`,
       `<rect x="0" y="4" width="${ROOM_W}" height="146" rx="8" fill="none" stroke="${GRAY}" stroke-opacity="0.45"/>`,
       `<line x1="1" y1="${FLOOR_Y + 1}" x2="${ROOM_W - 1}" y2="${FLOOR_Y + 1}" stroke="${GRAY}" stroke-opacity="0.3"/>`,
-      `<text x="8" y="16" font-size="9" fill="${GRAY}">${r.label}</text>`,
-      `<text x="${ROOM_W - 8}" y="16" font-size="9" fill="${GRAY}" text-anchor="end">${counts[r.id]}</text>`,
+      `<text x="9" y="18" font-size="11" fill="${GRAY}">${r.label}</text>`,
+      `<text x="${ROOM_W - 9}" y="18" font-size="11" fill="${GRAY}" text-anchor="end">${counts[r.id]}</text>`,
       `<g shape-rendering="crispEdges">${FURNISH[r.id](0)}</g>`,
-      extra > 0 ? `<text x="${ROOM_W - 8}" y="140" font-size="7.5" fill="${GRAY}" text-anchor="end">ほか${extra}</text>` : '',
+      extra > 0 ? `<text x="${ROOM_W - 9}" y="144" font-size="9" fill="${GRAY}" text-anchor="end">ほか${extra}</text>` : '',
       '</g>',
     ].join('')
   }).join('')
   const people = members.map(m => figure(m)).join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 308" font-family="sans-serif">${rooms}${people}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 308" font-family="sans-serif">${rooms}${people}</svg>`
 }
