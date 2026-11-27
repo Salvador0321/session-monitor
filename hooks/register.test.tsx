@@ -367,7 +367,7 @@ test('the swap shows the new drawing and hides the old one', async ($, on) => {
   await $.turn.complete({ turnId: 't2', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' } as never)
   expect(timers.some(t => t.ms === 800)).toBe(true)
   // Let the swap the timer set off run.
-  await new Promise(r => setTimeout(r, 20))
+  await new Promise(r => (globalThis as any).setTimeout(r, 20))
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const shown: string[] = []
   for (const k of ['office-a', 'office-b']) {
