@@ -605,6 +605,8 @@ export const register: Register = on => {
             {Svg && s.office && s.officeCounts ? (
               <Svg
                 source={officeSvg(s.office, s.officeCounts, s.updatedAt)}
+                // Drawn in a frame of its own so its animations run; as a plain image they stand still.
+                isInteractive
                 alt={`作業中 ${s.officeCounts.work}匹、承認待ち ${s.officeCounts.approval}匹、休憩中 ${s.officeCounts.rest}匹、問題対応中 ${s.officeCounts.trouble}匹`}
               />
             ) : null}

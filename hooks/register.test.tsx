@@ -223,6 +223,8 @@ test('the office: Claude and agents in their rooms, walking when they move', asy
   expect(svg).toContain('休憩中')
   expect(svg).toContain('問題対応中')
   expect(svg).toContain('>Claude<')
+  // As a plain image the desktop app shows its first frame only: the walks and strolls need the frame.
+  expect((await ui.findAll({ type: 'Svg' })).some((f: any) => f.props?.isInteractive === true)).toBe(true)
   expect(svg).toContain('>Explo…<')
   expect(svg).not.toContain('<animateMotion')
   await ui.unmount()
