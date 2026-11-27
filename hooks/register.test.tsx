@@ -18,6 +18,7 @@ const NOW = Date.parse('2026-11-25T06:00:00Z')
 const text = (o: unknown) => ({ content: [{ type: 'text', text: JSON.stringify(o) }], isError: false })
 
 // The engine beneath the mod, with the desktop app's MCP answering or not.
+let timers: any[] = []
 function engine(
   on: any,
   opts: { mcpWorks: boolean; shared?: unknown; rateLimits?: unknown[]; live?: { usd: number; five: number; ctx: number }; toasts?: string[]; agents?: unknown[] },
@@ -41,7 +42,11 @@ function engine(
   })
   on('clock.now', () => ({ value: NOW }))
   on('clock.every', () => ({ value: undefined }))
-  on('clock.after', () => ({ value: undefined }))
+  // The swap timer: kept so a test can fire it.
+  on('clock.after', (_: unknown, e: any) => {
+    timers.push(e)
+    return { value: undefined }
+  })
   on('env.get', () => ({ value: 'C:\\Local' }))
   on('fs.write', (_: unknown, e: { path: string; text: string }) => {
     files[e.path.split(/[\\/]/).pop() ?? ''] = e.text
@@ -348,5 +353,33 @@ test('a change loads in the hidden frame first; the shown one stays until the sw
   // One frame shown, the other (the new drawing, until the swap) kept out of sight.
   const shown = await Promise.all(['office-a', 'office-b'].map(async k => ((await ui.find({ type: 'Box', key: k } as never)) as any)?.props?.display))
   expect(shown.sort()).toEqual(['flex', 'none'])
+  await ui.unmount()
+})
+
+test('the swap shows the new drawing and hides the old one', async ($, on) => {
+  // Here a timer runs as soon as its dispatch resolves, a moment after it is set.
+  timers = []
+  const agents: any[] = [{ id: 's1', name: 'Swapper', label: 'x', type: 'x', status: 'running', tokenCount: 1 }]
+  engine(on, { mcpWorks: true, agents })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.turn.complete({ turnId: 't', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' } as never)
+  agents[0].status = 'completed'
+  await $.turn.complete({ turnId: 't2', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' } as never)
+  expect(timers.some(t => t.ms === 800)).toBe(true)
+  // Let the swap the timer set off run.
+  await new Promise(r => setTimeout(r, 20))
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const shown: string[] = []
+  for (const k of ['office-a', 'office-b']) {
+    const box = (await ui.find({ type: 'Box', key: k } as never)) as any
+    if (box?.props?.display === 'flex') shown.push(k)
+  }
+  expect(shown).toHaveLength(1)
+  // The frame on show holds the newest drawing: Swapper asleep in the break room.
+  // The office frames only (the line icons are drawings too).
+  const frames = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').filter((s: string) => s.includes('休憩中'))
+  const newest = frames.filter((s: string) => s.includes('>Swapp…<') && s.includes('#dogS')).pop()
+  expect(newest).toBeTruthy()
+  expect(frames.indexOf(newest!)).toBe(shown[0] === 'office-a' ? 0 : 1)
   await ui.unmount()
 })

@@ -20,14 +20,15 @@ const snap = atom({ plugin: 'session-monitor', key: 'snap' } as const, null, {
 })
 
 const detailOpen = atom({ plugin: 'session-monitor', key: 'detailOpen' } as const, false)
-// Each turn's spend, matched to its duration line in the transcript.
 // Two frames for the office: a new drawing loads in the hidden one, which is shown once
 // it has had time to load, so a change never flashes an empty frame.
 const officeShow = atom({ plugin: 'session-monitor', key: 'officeShow' } as const, 'a')
-const OFFICE_SWAP_MS = 500
+const OFFICE_SWAP_MS = 800
 type OfficeScene = { office: OfficeMember[]; counts: { work: number; approval: number; rest: number; trouble: number }; at: number }
 const officeSlots: { a?: OfficeScene; b?: OfficeScene } = {}
 let officeSlotShown: 'a' | 'b' = 'a'
+let officeSwap: { cancel: () => void } | undefined
+// Each turn's spend, matched to its duration line in the transcript.
 const turns = atom({ plugin: 'session-monitor', key: 'turns' } as const, [], { shape: 'turns-1' })
 
 let stopTimer: (() => void) | undefined
@@ -274,13 +275,13 @@ async function refresh($: EngineInterface, withMcp: boolean): Promise<Snapshot> 
     } else {
       const hidden = officeSlotShown === 'a' ? 'b' : 'a'
       officeSlots[hidden] = scene
-      $.clock.after(OFFICE_SWAP_MS, () => {
+      officeSwap?.cancel()
+      officeSwap = $.clock.after(OFFICE_SWAP_MS, () => {
         officeSlotShown = hidden
         void update($, officeShow, () => hidden).catch(() => undefined)
       })
     }
   }
-  s.officeAt = officeAt
   await update($, snap, () => s)
   if (withMcp) {
     await alertPlan($, s.planWindows)
@@ -603,7 +604,9 @@ export const register: Register = on => {
       )
     }
 
-    const shownSlot = await read($, officeShow)
+    // Which frame is shown outlives a reload, the frames themselves do not: show one that has a drawing.
+    const wanted = await read($, officeShow)
+    const shownSlot = officeSlots[wanted] ? wanted : 'a'
     // A frame takes no width by itself: about 8px a column of the pane's body, within reason.
     const officeW = Math.max(300, Math.min(760, Math.round((e.props.bodyColumns || 50) * 8) - 24))
     return (

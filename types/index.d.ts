@@ -47,7 +47,6 @@ export type Snapshot = {
   ctxHistory: number[]
   office?: OfficeMember[]
   officeCounts?: { work: number; approval: number; rest: number; trouble: number }
-  officeAt?: number
 }
 
 declare module 'claude-code' {
