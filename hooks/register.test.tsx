@@ -239,3 +239,23 @@ test('the office: Claude and agents in their rooms, walking when they move', asy
   expect(await find(term, /Explorer/)).toBe('Explorer')
   await term.unmount()
 })
+
+test('approval: a call put to the person sends its dog to the approval room', async ($, on) => {
+  engine(on, { mcpWorks: true })
+  on('tool.check', () => ({ decision: 'ask' }))
+  let release: () => void = () => undefined
+  const held = new Promise<void>(r => (release = r))
+  on('tool.call', async () => {
+    await held
+    return { result: {} }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.check({ tool: 'Bash', input: { command: 'rm -rf build' }, tool_use_id: 'tu1' } as never)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').find((src: string) => src.includes('承認待ち')) ?? ''
+  expect(svg).toContain('承認待ち')
+  const alt = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.alt ?? '').find((a: string) => a.includes('承認待ち')) ?? ''
+  expect(alt).toContain('承認待ち 1匹')
+  await ui.unmount()
+  release()
+})

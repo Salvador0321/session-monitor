@@ -16,7 +16,7 @@ const PLAN_ALERTS = [80, 90]
 const CONTEXT_ALERT = 85
 
 const snap = atom({ plugin: 'session-monitor', key: 'snap' } as const, null, {
-  shape: 'snap-6',
+  shape: 'snap-7',
 })
 
 const detailOpen = atom({ plugin: 'session-monitor', key: 'detailOpen' } as const, false)
@@ -37,6 +37,9 @@ let contextAlerted = false
 let mainBusy = false
 // The main session's last turn ended in an API error or a refusal.
 let mainTrouble = false
+// Tool calls put to the person (an ask, a question), by call id: who waits on each.
+const approvals = new Map<string, string>()
+const waitingOn = (who: string) => [...approvals.values()].includes(who)
 let officePrev = new Map<string, { x: number; y: number }>()
 const officeMoves = new Map<string, Move>()
 
@@ -240,12 +243,12 @@ async function refresh($: EngineInterface, withMcp: boolean): Promise<Snapshot> 
     s.agentsNote = `エージェント一覧を取得できません: ${errText(err)}`
   }
   const people = [
-    { id: 'main', name: 'Claude', status: mainBusy ? 'running' : mainTrouble ? 'failed' : 'idle', isMain: true },
-    ...[...s.agents].reverse().map(a => ({ id: a.id, name: a.name, status: a.status })),
+    { id: 'main', name: 'Claude', status: waitingOn('main') ? 'approval' : mainBusy ? 'running' : mainTrouble ? 'failed' : 'idle', isMain: true },
+    ...[...s.agents].reverse().map(a => ({ id: a.id, name: a.name, status: waitingOn(a.id) ? 'approval' : a.status })),
   ]
   s.office = layoutOffice(people, officePrev, officeMoves, s.updatedAt)
   officePrev = new Map(s.office.map(m => [m.id, { x: m.x, y: m.y }]))
-  s.officeCounts = { work: 0, rest: 0, trouble: 0 }
+  s.officeCounts = { work: 0, approval: 0, rest: 0, trouble: 0 }
   for (const p of people) s.officeCounts[roomOf(p.status)] += 1
   await update($, snap, () => s)
   if (withMcp) {
@@ -399,6 +402,28 @@ export const register: Register = on => {
     if (s.contextPercent !== undefined) ctxHistory = [...ctxHistory, s.contextPercent].slice(-HISTORY)
     await refresh($, false)
     return r
+  })
+
+  // Waiting on the person: a call the rules put to them, or a question asked.
+  on('tool.check', async ($, e, next) => {
+    const verdict = await next(e)
+    if (verdict.decision === 'ask' && e.tool_use_id) {
+      approvals.set(e.tool_use_id, e.agentId ?? 'main')
+      void refresh($, false).catch(() => undefined)
+    }
+    return verdict
+  })
+
+  on('tool.call', async ($, e, next) => {
+    if (e.tool === 'AskUserQuestion' || e.tool === 'ExitPlanMode') {
+      approvals.set(e.tool_use_id, e.agentId ?? 'main')
+      void refresh($, false).catch(() => undefined)
+    }
+    try {
+      return await next(e)
+    } finally {
+      if (approvals.delete(e.tool_use_id)) void refresh($, false).catch(() => undefined)
+    }
   })
 
   on('command.run', { command: 'session-monitor' }, async $ => {
@@ -578,7 +603,7 @@ export const register: Register = on => {
             {Svg && s.office && s.officeCounts ? (
               <Svg
                 source={officeSvg(s.office, s.officeCounts)}
-                alt={`作業中 ${s.officeCounts.work}匹、休憩中 ${s.officeCounts.rest}匹、問題対応中 ${s.officeCounts.trouble}匹`}
+                alt={`作業中 ${s.officeCounts.work}匹、承認待ち ${s.officeCounts.approval}匹、休憩中 ${s.officeCounts.rest}匹、問題対応中 ${s.officeCounts.trouble}匹`}
               />
             ) : null}
             {(Svg ? [] : s.agents.slice(0, 8)).map(a => (

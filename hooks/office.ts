@@ -1,15 +1,17 @@
-// The office: Claude and its agents as pixel dachshunds in three rooms (at
-// work, on a break, on a problem), wandering about each room and walking to
+// The office: Claude and its agents as pixel dachshunds in four rooms (at
+// work, waiting on the person's approval, on a break, on a problem), wandering about each room and walking to
 // another as their state changes.
 import type { OfficeMember } from '../types'
 
-export type Room = 'work' | 'rest' | 'trouble'
-export const ROOM_IDS: Room[] = ['work', 'rest', 'trouble']
+export type Room = 'work' | 'approval' | 'rest' | 'trouble'
+export const ROOM_IDS: Room[] = ['work', 'approval', 'rest', 'trouble']
 
-const ROOMS: { id: Room; label: string; x: number }[] = [
-  { id: 'work', label: '作業中', x: 4 },
-  { id: 'rest', label: '休憩中', x: 124 },
-  { id: 'trouble', label: '問題対応中', x: 244 },
+// Two by two; each room drawn in its own frame, its top at y 4.
+const ROOMS: { id: Room; label: string; x: number; y: number }[] = [
+  { id: 'work', label: '作業中', x: 4, y: 0 },
+  { id: 'approval', label: '承認待ち', x: 124, y: 0 },
+  { id: 'rest', label: '休憩中', x: 4, y: 154 },
+  { id: 'trouble', label: '問題対応中', x: 124, y: 154 },
 ]
 const ROOM_W = 112
 const PER_ROOM = 4
@@ -24,19 +26,22 @@ const STATUS_HEX: Record<string, string> = {
   completed: GRAY,
   killed: GRAY,
   failed: '#f85149',
+  approval: '#a371f7',
 }
 const MAIN_HEX = '#d97757'
 
 export function roomOf(status: string): Room {
   if (status === 'running' || status === 'pending') return 'work'
   if (status === 'failed') return 'trouble'
+  if (status === 'approval') return 'approval'
   return 'rest'
 }
 
-// Four spots on the floor of each room, two by two; each dog strolls about its own.
+// Four spots on the floor of each room, two by two; each dog strolls about its own,
+// never far enough to bump into its neighbour.
 function slot(room: Room, i: number): { x: number; y: number } {
   const r = ROOMS.find(one => one.id === room)!
-  return { x: r.x + 26 + (i % 2) * 50, y: 80 + Math.floor(i / 2) * 44 }
+  return { x: r.x + 26 + (i % 2) * 50, y: r.y + 80 + Math.floor(i / 2) * 44 }
 }
 
 type Who = { id: string; name: string; status: string; isMain?: boolean }
@@ -53,7 +58,7 @@ export function layoutOffice(
   moves: Map<string, Move>,
   now: number,
 ): OfficeMember[] {
-  const byRoom: Record<Room, Who[]> = { work: [], rest: [], trouble: [] }
+  const byRoom: Record<Room, Who[]> = { work: [], approval: [], rest: [], trouble: [] }
   for (const p of people) byRoom[roomOf(p.status)].push(p)
   const out: OfficeMember[] = []
   for (const room of ROOM_IDS) {
@@ -157,11 +162,13 @@ function legs(collar: string, trot: string): string {
 type Pace = { dx: number; dur: number; keyTimes: string; values: (dx: number) => string; trot: string }
 const PACES: Record<Room, Pace> = {
   // Desk to desk: walk over, work a while, walk back, work again.
-  work: { dx: 26, dur: 9, keyTimes: '0;0.15;0.5;0.65;1', values: dx => `0 0;${dx} 0;${dx} 0;0 0;0 0`, trot: '0.3s' },
+  work: { dx: 14, dur: 9, keyTimes: '0;0.15;0.5;0.65;1', values: dx => `0 0;${dx} 0;${dx} 0;0 0;0 0`, trot: '0.3s' },
   // An easy stroll.
-  rest: { dx: 30, dur: 12, keyTimes: '0;0.4;0.5;0.9;1', values: dx => `0 0;${dx} 0;${dx} 0;0 0;0 0`, trot: '0.45s' },
+  rest: { dx: 16, dur: 12, keyTimes: '0;0.4;0.5;0.9;1', values: dx => `0 0;${dx} 0;${dx} 0;0 0;0 0`, trot: '0.45s' },
+  // Fidgeting by the counter.
+  approval: { dx: 10, dur: 5, keyTimes: '0;0.5;1', values: dx => `0 0;${dx} 0;0 0`, trot: '0.5s' },
   // Back and forth in a hurry.
-  trouble: { dx: 34, dur: 2.2, keyTimes: '0;0.5;1', values: dx => `0 0;${dx} 0;0 0`, trot: '0.18s' },
+  trouble: { dx: 16, dur: 2.2, keyTimes: '0;0.5;1', values: dx => `0 0;${dx} 0;0 0`, trot: '0.18s' },
 }
 
 function figure(m: OfficeMember): string {
@@ -201,7 +208,9 @@ function figure(m: OfficeMember): string {
   const sprite = `<g transform="translate(${-12 * DOG_SCALE} ${-9 * DOG_SCALE}) scale(${DOG_SCALE})" shape-rendering="crispEdges">${body}${lick}</g>`
 
   const above =
-    m.room === 'trouble'
+    m.room === 'approval'
+      ? `<text x="0" y="-16" font-size="10" font-weight="bold" fill="#a371f7" text-anchor="middle">?<animate attributeName="opacity" values="1;0.3;1" dur="1.2s" repeatCount="indefinite"/></text>`
+      : m.room === 'trouble'
       ? `<text x="0" y="-16" font-size="11" font-weight="bold" fill="#f85149" text-anchor="middle">!<animate attributeName="opacity" values="1;0.2;1" dur="0.6s" repeatCount="indefinite"/></text>`
       : asleep
         ? `<text x="8" y="-6" font-size="8" fill="${GRAY}">z<animate attributeName="opacity" values="0;1;0" dur="2s" repeatCount="indefinite"/></text>`
@@ -287,20 +296,52 @@ function troubleRoom(x: number): string {
   return sign + lamp + toolbox + hazard
 }
 
-const FURNISH: Record<Room, (x: number) => string> = { work: workRoom, rest: restRoom, trouble: troubleRoom }
+function approvalRoom(x: number): string {
+  // A reception counter with a bell that rings now and then, a call lamp, a
+  // notice on the wall and a bench to wait on.
+  const counter =
+    px(x + 6, FLOOR_Y - 12, 34, 13, '#9a7350') +
+    px(x + 6, FLOOR_Y - 13, 34, 2, '#b88b62') +
+    px(x + 9, FLOOR_Y - 9, 28, 1, '#7a5a3e')
+  const bell =
+    `<g transform="translate(${x + 23} ${FLOOR_Y - 13})"><g>` +
+    `<path d="M-4 0 A4 4 0 0 1 4 0 Z" fill="#e3b341"/>` +
+    px(-0.5, -6, 1, 2, '#c7972a') +
+    px(-5, 0, 10, 1, '#c7972a') +
+    `<animateTransform attributeName="transform" type="rotate" values="0;-14;12;-8;0;0" keyTimes="0;0.04;0.08;0.12;0.16;1" dur="3s" repeatCount="indefinite"/></g></g>`
+  const lamp =
+    px(x + 52, 30, 12, 3, '#555') +
+    `<rect x="${x + 54}" y="22" width="8" height="8" rx="2" fill="#a371f7"><animate attributeName="opacity" values="1;0.35;1" dur="1.4s" repeatCount="indefinite"/></rect>`
+  const notice =
+    px(x + 76, 22, 16, 20, '#f3efe6') +
+    px(x + 76, 22, 16, 1, '#a9b4bf') +
+    px(x + 79, 26, 10, 1, '#8b919c') +
+    px(x + 79, 29, 8, 1, '#8b919c') +
+    px(x + 79, 32, 10, 1, '#8b919c') +
+    px(x + 82, 36, 4, 4, '#a371f7')
+  const bench =
+    px(x + 66, FLOOR_Y - 6, 38, 3, '#7a5a3e') +
+    px(x + 68, FLOOR_Y - 3, 2, 4, '#5e4430') +
+    px(x + 100, FLOOR_Y - 3, 2, 4, '#5e4430')
+  return counter + bell + lamp + notice + bench
+}
+
+const FURNISH: Record<Room, (x: number) => string> = { work: workRoom, approval: approvalRoom, rest: restRoom, trouble: troubleRoom }
 
 export function officeSvg(members: OfficeMember[], counts: Record<Room, number>): string {
   const rooms = ROOMS.map(r => {
     const extra = counts[r.id] - members.filter(m => m.room === r.id).length
     return [
-      `<rect x="${r.x}" y="4" width="${ROOM_W}" height="146" rx="8" fill="none" stroke="${GRAY}" stroke-opacity="0.45"/>`,
-      `<line x1="${r.x + 1}" y1="${FLOOR_Y + 1}" x2="${r.x + ROOM_W - 1}" y2="${FLOOR_Y + 1}" stroke="${GRAY}" stroke-opacity="0.3"/>`,
-      `<text x="${r.x + 8}" y="16" font-size="9" fill="${GRAY}">${r.label}</text>`,
-      `<text x="${r.x + ROOM_W - 8}" y="16" font-size="9" fill="${GRAY}" text-anchor="end">${counts[r.id]}</text>`,
-      `<g shape-rendering="crispEdges">${FURNISH[r.id](r.x)}</g>`,
-      extra > 0 ? `<text x="${r.x + ROOM_W - 8}" y="140" font-size="7.5" fill="${GRAY}" text-anchor="end">ほか${extra}</text>` : '',
+      `<g transform="translate(${r.x} ${r.y})">`,
+      `<rect x="0" y="4" width="${ROOM_W}" height="146" rx="8" fill="none" stroke="${GRAY}" stroke-opacity="0.45"/>`,
+      `<line x1="1" y1="${FLOOR_Y + 1}" x2="${ROOM_W - 1}" y2="${FLOOR_Y + 1}" stroke="${GRAY}" stroke-opacity="0.3"/>`,
+      `<text x="8" y="16" font-size="9" fill="${GRAY}">${r.label}</text>`,
+      `<text x="${ROOM_W - 8}" y="16" font-size="9" fill="${GRAY}" text-anchor="end">${counts[r.id]}</text>`,
+      `<g shape-rendering="crispEdges">${FURNISH[r.id](0)}</g>`,
+      extra > 0 ? `<text x="${ROOM_W - 8}" y="140" font-size="7.5" fill="${GRAY}" text-anchor="end">ほか${extra}</text>` : '',
+      '</g>',
     ].join('')
   }).join('')
   const people = members.map(m => figure(m)).join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 154" font-family="sans-serif">${rooms}${people}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 308" font-family="sans-serif">${rooms}${people}</svg>`
 }

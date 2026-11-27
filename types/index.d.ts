@@ -16,7 +16,7 @@ export type OfficeMember = {
   id: string
   name: string
   status: string
-  room: 'work' | 'rest' | 'trouble'
+  room: 'work' | 'approval' | 'rest' | 'trouble'
   x: number
   y: number
   fx?: number
@@ -45,7 +45,7 @@ export type Snapshot = {
   cache?: CacheInfo
   ctxHistory: number[]
   office?: OfficeMember[]
-  officeCounts?: { work: number; rest: number; trouble: number }
+  officeCounts?: { work: number; approval: number; rest: number; trouble: number }
 }
 
 declare module 'claude-code' {
