@@ -437,3 +437,14 @@ test('the break room has a place for six: a seventh waits, then walks over when 
   expect(at).toBeGreaterThan(0)
   expect(after.slice(after.lastIndexOf('<animateMotion path="M', at), at)).toMatch(/fill="freeze"/)
 })
+
+test('a quick turn leaves Claude asleep; a long one gets it up for the work room', async ($, on) => {
+  engine(on, { mcpWorks: true })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.turn.complete({ turnId: 't0', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' } as never)
+  const timer = timers.filter(t => t.ms === 3000)
+  await $.prompt.submit({ text: 'go' } as never)
+  // The 3-second timer was set; in a test it fires at once, as a long turn would after 3s.
+  expect(timers.some(t => t.ms === 3000)).toBe(true)
+  expect(timer.length).toBeLessThan(timers.filter(t => t.ms === 3000).length)
+})

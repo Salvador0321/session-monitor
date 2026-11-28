@@ -43,6 +43,11 @@ let ctxHistory: number[] = []
 let contextAlerted = false
 // Whether the main session is mid-turn, and where each figure last stood.
 let mainBusy = false
+// Claude gets up for the work room only once a turn has gone on a while: a quick reply
+// (to an agent's report, say) leaves it asleep.
+let mainUp = false
+let mainUpTimer: { cancel: () => void } | undefined
+const MAIN_UP_MS = 3000
 // The main session's last turn ended in an API error or a refusal.
 let mainTrouble = false
 // Tool calls put to the person (an ask, a question), by call id: who waits on each.
@@ -260,7 +265,7 @@ async function refresh($: EngineInterface, withMcp: boolean): Promise<Snapshot> 
     s.agentsNote = `エージェント一覧を取得できません: ${errText(err)}`
   }
   const people = [
-    { id: 'main', name: 'Claude', status: waitingOn('main') ? 'approval' : mainBusy ? 'running' : mainTrouble ? 'failed' : 'idle', isMain: true },
+    { id: 'main', name: 'Claude', status: waitingOn('main') ? 'approval' : mainUp ? 'running' : mainTrouble ? 'failed' : 'idle', isMain: true },
     ...[...s.agents].reverse().map(a => ({ id: a.id, name: a.name, status: waitingOn(a.id) ? 'approval' : a.status })),
   ]
   // Once the first drawing is up, a new one shows after the swap delay: walks set off then.
@@ -417,6 +422,12 @@ export const register: Register = on => {
     mainBusy = true
     mainTrouble = false
     waiting.delete('main')
+    mainUpTimer?.cancel()
+    mainUpTimer = $.clock.after(MAIN_UP_MS, () => {
+      if (!mainBusy) return
+      mainUp = true
+      void refresh($, false).catch(() => undefined)
+    })
     void refresh($, false).catch(() => undefined)
     return next(e)
   })
@@ -424,6 +435,8 @@ export const register: Register = on => {
   on('turn.complete', async ($, e, next) => {
     const r = await next(e)
     mainBusy = false
+    mainUp = false
+    mainUpTimer?.cancel()
     mainTrouble = e.reason === 'error' || e.reason === 'refusal'
     const now = await $.clock.now()
     const u = e.usage
