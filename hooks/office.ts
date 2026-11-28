@@ -58,11 +58,12 @@ function slot(room: Room, i: number): { x: number; y: number } {
 }
 
 // The cushion across the break room, and its three places.
-const BED_Y = 96
-const BED_SPOTS = 3
+// Two cushions across the break room, three places on each.
+const BED_YS = [66, 108]
+const BED_SPOTS = 6
 function bedSpot(j: number): { x: number; y: number } {
   const r = ROOMS.find(one => one.id === 'rest')!
-  return { x: r.x + 30 + j * 57, y: r.y + BED_Y + 4 }
+  return { x: r.x + 30 + (j % 3) * 57, y: r.y + BED_YS[Math.floor(j / 3)]! + 4 }
 }
 
 type Who = { id: string; name: string; status: string; isMain?: boolean }
@@ -201,7 +202,9 @@ export function layoutOffice(
       if (i !== undefined && i < cap) seated.push({ p, room, at: spot(i) })
     }
   }
-  const present = new Set(seated.map(s => s.p.id))
+  // Forget only those who are gone; one still waiting for a place keeps its track, so it
+  // walks over from where it was once a place frees up instead of appearing there.
+  const present = new Set(people.map(p => p.id))
   for (const id of [...tracks.keys()]) if (!present.has(id)) tracks.delete(id)
   return seated.map(({ p, room, at }) => {
     let t = tracks.get(p.id)
@@ -516,15 +519,16 @@ function approvalRoom(): string {
 }
 
 function restRoom(): string {
-  // A big cushion to sleep on, a water bowl, a bookshelf against the wall, plants and a rug.
+  // Two cushions to sleep on; a bookshelf along the top wall, a water bowl and a plant beside it.
+  const cushion = (y: number) =>
+    `<rect x="4" y="${y}" width="${ROOM_W - 12}" height="22" rx="8" fill="#c98b8b"/>` +
+    `<rect x="8" y="${y + 3}" width="${ROOM_W - 20}" height="9" rx="4" fill="#e0a8a8"/>`
   return (
-    `<rect x="16" y="40" width="120" height="44" rx="12" fill="#e9c46a" opacity="0.12"/>` +
-    `<rect x="6" y="24" width="10" height="56" rx="1" fill="#7a5a3e"/>` +
-    px(8, 28, 6, 10, '#d97757') + px(8, 40, 6, 9, '#58a6ff') + px(8, 51, 6, 12, '#3f8f4a') + px(8, 65, 6, 10, '#e3b341') +
-    `<circle cx="158" cy="40" r="6" fill="#d97757"/><circle cx="158" cy="40" r="3.5" fill="#8fd0ff"/>` +
-    `<rect x="${4}" y="${BED_Y}" width="${ROOM_W - 12}" height="22" rx="8" fill="#c98b8b"/>` +
-    `<rect x="${8}" y="${BED_Y + 3}" width="${ROOM_W - 20}" height="9" rx="4" fill="#e0a8a8"/>` +
-    plant(160, 140)
+    `<rect x="62" y="24" width="56" height="10" rx="1" fill="#7a5a3e"/>` +
+    px(64, 26, 10, 6, '#d97757') + px(76, 26, 9, 6, '#58a6ff') + px(87, 26, 12, 6, '#3f8f4a') + px(101, 26, 15, 6, '#e3b341') +
+    `<circle cx="132" cy="32" r="6" fill="#d97757"/><circle cx="132" cy="32" r="3.5" fill="#8fd0ff"/>` +
+    plant(40, 32) +
+    BED_YS.map(cushion).join('')
   )
 }
 

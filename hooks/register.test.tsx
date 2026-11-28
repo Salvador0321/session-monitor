@@ -279,9 +279,9 @@ test('the break room: everyone sleeps on the cushion', async ($, on) => {
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').filter((src: string) => src.includes('休憩中')).pop() ?? ''
-  // Claude lies at the cushion's first place (x 4+30, y 150+96+4), the finished agent at the second.
-  expect(svg).toContain('<g transform="translate(34 250)">')
-  expect(svg).toContain('<g transform="translate(91 250)">')
+  // Claude lies at the cushion's first place (x 4+30, y 150+66+4), the finished agent at the second.
+  expect(svg).toContain('<g transform="translate(34 220)">')
+  expect(svg).toContain('<g transform="translate(91 220)">')
   await ui.unmount()
 })
 
@@ -403,4 +403,37 @@ test('a dog sets off from where its wander has taken it, not from its spot', asy
   expect(walk).toMatch(/fill="freeze"/)
   expect(walk).toMatch(/begin="0\.[0-9]+s"/)
   await ui.unmount()
+})
+
+test('the break room has a place for six: a seventh waits, then walks over when one frees up', async ($, on) => {
+  // Claude and five finished agents fill the six places; one more is still at work.
+  const agents: any[] = [
+    { id: 'z0', name: 'Late', label: 'x', type: 'x', status: 'running', tokenCount: 1 },
+    ...Array.from({ length: 5 }, (_, i) => ({ id: `z${i + 1}`, name: `Zz${i + 1}`, label: 'x', type: 'x', status: 'completed', tokenCount: 1 })),
+  ]
+  engine(on, { mcpWorks: true, agents })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.turn.complete({ turnId: 't', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' } as never)
+  // The drawing on show: of the two frames, the one not hidden.
+  const svgOf = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const frames = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').filter((s: string) => s.includes('休憩中'))
+    const bHidden = ((await ui.find({ type: 'Box', key: 'office-b' } as never)) as any)?.props?.display !== 'flex'
+    await ui.unmount()
+    return frames.length < 2 || bHidden ? frames[0] ?? '' : frames[1]!
+  }
+  expect((await svgOf()).match(/<use href="#dogS"\/>/g) ?? []).toHaveLength(6)
+  // The last one finishes: no place left, so it waits out of sight.
+  clockNow += 5000
+  agents[0].status = 'completed'
+  await $.turn.complete({ turnId: 't2', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' } as never)
+  expect(await svgOf()).not.toContain('>Late<')
+  // An earlier one leaves the list: Late walks over from where it was rather than appearing.
+  clockNow += 5000
+  agents.pop()
+  await $.turn.complete({ turnId: 't3', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' } as never)
+  const after = await svgOf()
+  const at = after.indexOf('>Late<')
+  expect(at).toBeGreaterThan(0)
+  expect(after.slice(after.lastIndexOf('<animateMotion path="M', at), at)).toMatch(/fill="freeze"/)
 })
