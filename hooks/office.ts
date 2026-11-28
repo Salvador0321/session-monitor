@@ -25,7 +25,7 @@ const DOOR_W = 24
 type Door = { a: Room; b: Room; x: number; y: number; isVertical: boolean }
 const DOORS: Door[] = [
   { a: 'work', b: 'approval', x: WALL_X, y: 100, isVertical: true },
-  { a: 'rest', b: 'trouble', x: WALL_X, y: 214, isVertical: true },
+  { a: 'rest', b: 'trouble', x: WALL_X, y: 288, isVertical: true },
   { a: 'work', b: 'rest', x: 140, y: WALL_Y, isVertical: false },
   { a: 'approval', b: 'trouble', x: 310, y: WALL_Y, isVertical: false },
 ]
@@ -526,7 +526,7 @@ function restRoom(): string {
   return (
     `<rect x="62" y="24" width="56" height="10" rx="1" fill="#7a5a3e"/>` +
     px(64, 26, 10, 6, '#d97757') + px(76, 26, 9, 6, '#58a6ff') + px(87, 26, 12, 6, '#3f8f4a') + px(101, 26, 15, 6, '#e3b341') +
-    `<circle cx="132" cy="32" r="6" fill="#d97757"/><circle cx="132" cy="32" r="3.5" fill="#8fd0ff"/>` +
+    `<circle cx="160" cy="40" r="6" fill="#d97757"/><circle cx="160" cy="40" r="3.5" fill="#8fd0ff"/>` +
     plant(40, 32) +
     BED_YS.map(cushion).join('')
   )
@@ -542,7 +542,7 @@ function troubleRoom(): string {
     `<rect x="155" y="28" width="6" height="2" fill="#555"/>` +
     `<circle cx="96" cy="26" r="6" fill="#f85149"><animate attributeName="opacity" values="1;0.25;1" dur="0.8s" repeatCount="indefinite"/></circle>` +
     `<circle cx="96" cy="26" r="9" fill="none" stroke="#f85149" stroke-opacity="0.4"><animate attributeName="r" values="7;12;7" dur="0.8s" repeatCount="indefinite"/></circle>` +
-    cone(24, 134) + cone(150, 134) +
+    cone(70, 132) + cone(150, 132) +
     Array.from({ length: Math.floor((ROOM_W - 10) / 14) }, (_, i) => px(6 + i * 14, 146, 7, 2, '#f2c744', ' opacity="0.7"')).join('')
   )
 }
