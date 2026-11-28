@@ -46,8 +46,10 @@ let mainBusy = false
 // The main session's last turn ended in an API error or a refusal.
 let mainTrouble = false
 // Tool calls put to the person (an ask, a question), by call id: who waits on each.
-const approvals = new Map<string, string>()
-const waitingOn = (who: string) => [...approvals.values()].includes(who)
+// Who is waiting on the person: 'main' or an agent's id. A permission prompt shown to
+// them, or a question or a plan put to them; over once the tool has run or been refused.
+const waiting = new Set<string>()
+const waitingOn = (who: string) => waiting.has(who)
 // Each dog's track: its room, spot, round and any walk under way.
 const officeTracks = new Map<string, Track>()
 // Each dog's spot in its room, kept while it stays there.
@@ -261,7 +263,8 @@ async function refresh($: EngineInterface, withMcp: boolean): Promise<Snapshot> 
     { id: 'main', name: 'Claude', status: waitingOn('main') ? 'approval' : mainBusy ? 'running' : mainTrouble ? 'failed' : 'idle', isMain: true },
     ...[...s.agents].reverse().map(a => ({ id: a.id, name: a.name, status: waitingOn(a.id) ? 'approval' : a.status })),
   ]
-  s.office = layoutOffice(people, officeTracks, s.updatedAt, officeSeats)
+  // Once the first drawing is up, a new one shows after the swap delay: walks set off then.
+  s.office = layoutOffice(people, officeTracks, s.updatedAt, officeSeats, officeSlots.a ? OFFICE_SWAP_MS : 0)
   s.officeCounts = { work: 0, approval: 0, rest: 0, trouble: 0 }
   for (const p of people) s.officeCounts[roomOf(p.status)] += 1
   const key = JSON.stringify([s.office.map(m => [m.id, m.status, m.x, m.y, m.epoch]), s.officeCounts])
@@ -372,6 +375,16 @@ const STATUS_ICON: Record<string, string> = {
   killed: '■',
 }
 
+function startWait($: EngineInterface, who: string) {
+  if (waiting.has(who)) return
+  waiting.add(who)
+  void refresh($, false).catch(() => undefined)
+}
+
+function endWait($: EngineInterface, who: string) {
+  if (waiting.delete(who)) void refresh($, false).catch(() => undefined)
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -403,6 +416,7 @@ export const register: Register = on => {
     turnBase = { usd, fiveHour: fiveHourOf(s) }
     mainBusy = true
     mainTrouble = false
+    waiting.delete('main')
     void refresh($, false).catch(() => undefined)
     return next(e)
   })
@@ -436,24 +450,41 @@ export const register: Register = on => {
   })
 
   // Waiting on the person: a call the rules put to them, or a question asked.
-  on('tool.check', async ($, e, next) => {
-    const verdict = await next(e)
-    if (verdict.decision === 'ask' && e.tool_use_id) {
-      approvals.set(e.tool_use_id, e.agentId ?? 'main')
-      void refresh($, false).catch(() => undefined)
-    }
-    return verdict
+  // Waiting on the person. Only events that do not wrap a tool's run are used for
+  // permissions (a hook on every tool call would stop commands moving to the background).
+  on('classic.PermissionRequest', ($, e, next) => {
+    startWait($, e.agent_id ?? 'main')
+    return next(e)
   })
-
-  on('tool.call', async ($, e, next) => {
-    if (e.tool === 'AskUserQuestion' || e.tool === 'ExitPlanMode') {
-      approvals.set(e.tool_use_id, e.agentId ?? 'main')
-      void refresh($, false).catch(() => undefined)
-    }
+  on('classic.PostToolUse', ($, e, next) => {
+    endWait($, e.agent_id ?? 'main')
+    return next(e)
+  })
+  on('classic.PostToolUseFailure', ($, e, next) => {
+    endWait($, e.agent_id ?? 'main')
+    return next(e)
+  })
+  on('classic.PermissionDenied', ($, e, next) => {
+    endWait($, e.agent_id ?? 'main')
+    return next(e)
+  })
+  // A question or a plan put to the person: those two tools alone.
+  on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
+    const who = e.agentId ?? 'main'
+    startWait($, who)
     try {
       return await next(e)
     } finally {
-      if (approvals.delete(e.tool_use_id)) void refresh($, false).catch(() => undefined)
+      endWait($, who)
+    }
+  })
+  on('tool.call', { tool: 'ExitPlanMode' }, async ($, e, next) => {
+    const who = e.agentId ?? 'main'
+    startWait($, who)
+    try {
+      return await next(e)
+    } finally {
+      endWait($, who)
     }
   })
 

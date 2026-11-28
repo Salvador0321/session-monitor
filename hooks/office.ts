@@ -164,7 +164,15 @@ function doorSteps(from: Room, to: Room): Pt[] {
 
 // Seats everyone and keeps each dog's track: a dog that changes room or spot walks from
 // wherever it is right now, through the doors on the way, to the start of its new round.
-export function layoutOffice(people: Who[], tracks: Map<string, Track>, now: number, seats: Map<string, number> = new Map()): OfficeMember[] {
+// `delay`: how long before the new drawing is on show. A walk sets off then, from where the
+// dog will be then, so the drawing on show hands over to the new one without a jump.
+export function layoutOffice(
+  people: Who[],
+  tracks: Map<string, Track>,
+  now: number,
+  seats: Map<string, number> = new Map(),
+  delay = 0,
+): OfficeMember[] {
   const byRoom: Record<Room, Who[]> = { work: [], approval: [], rest: [], trouble: [] }
   for (const p of people) byRoom[roomOf(p.status)].push(p)
   const seated: { p: Who; room: Room; at: Pt }[] = []
@@ -201,14 +209,15 @@ export function layoutOffice(people: Who[], tracks: Map<string, Track>, now: num
       t = { room, spot: at, epoch: now }
       tracks.set(p.id, t)
     } else if (t.room !== room || t.spot[0] !== at[0] || t.spot[1] !== at[1]) {
-      const from = positionOf(t, p.id, now)
+      const start = now + delay
+      const from = positionOf(t, p.id, start)
       const fromRoom = roomAt(from[0], from[1])?.id ?? t.room
       const rooms = route(fromRoom, room)
       const pts: Pt[] = [from]
       for (let i = 0; i + 1 < rooms.length; i++) pts.push(...doorSteps(rooms[i]!, rooms[i + 1]!))
       pts.push(loopFor(room, p.id, at)[0]!)
       const dur = Math.max(0.6, length(pts) / WALK_SPEED)
-      t = { room, spot: at, epoch: now + dur * 1000, walk: { pts, at: now, dur } }
+      t = { room, spot: at, epoch: start + dur * 1000, walk: { pts, at: start, dur } }
       tracks.set(p.id, t)
     }
     if (t.walk && now >= t.walk.at + t.walk.dur * 1000) t.walk = undefined

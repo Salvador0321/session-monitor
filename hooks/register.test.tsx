@@ -255,24 +255,23 @@ test('the office: Claude and agents in their rooms, walking when they move', asy
   await term.unmount()
 })
 
-test('approval: a call put to the person sends its dog to the approval room', async ($, on) => {
+test('approval: a permission prompt sends the dog to the approval room until the tool has run', async ($, on) => {
   engine(on, { mcpWorks: true })
-  on('tool.check', () => ({ decision: 'ask' }))
-  let release: () => void = () => undefined
-  const held = new Promise<void>(r => (release = r))
-  on('tool.call', async () => {
-    await held
-    return { result: {} }
-  })
+  on('classic.PermissionRequest', () => ({}))
+  on('classic.PostToolUse', () => ({}))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.tool.check({ tool: 'Bash', input: { command: 'rm -rf build' }, tool_use_id: 'tu1' } as never)
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').filter((src: string) => src.includes('承認待ち')).pop() ?? ''
-  expect(svg).toContain('承認待ち')
-  const alt = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.alt ?? '').find((a: string) => a.includes('承認待ち')) ?? ''
-  expect(alt).toContain('承認待ち 1匹')
-  await ui.unmount()
-  release()
+  const altOf = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const alt = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.alt ?? '').filter((a: string) => a.includes('承認待ち')).pop() ?? ''
+    await ui.unmount()
+    return alt
+  }
+  await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: { command: 'rm -rf build' } } as never)
+  await $.turn.complete({ turnId: 't', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' } as never)
+  expect(await altOf()).toContain('承認待ち 1匹')
+  await $.classic.PostToolUse({ tool_name: 'Bash', tool_input: {}, tool_response: {}, tool_use_id: 'tu1' } as never)
+  await $.turn.complete({ turnId: 't2', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' } as never)
+  expect(await altOf()).toContain('承認待ち 0匹')
 })
 
 test('the break room: everyone sleeps on the cushion', async ($, on) => {
@@ -400,5 +399,8 @@ test('a dog sets off from where its wander has taken it, not from its spot', asy
   expect(['40 82', '144 82', '40 126', '144 126']).not.toContain(`${start![1]} ${start![2]}`)
   // ...and out through the door to the break room below.
   expect(walk).toContain('L140 140 L140 168')
+  // It sets off when the new drawing comes on show, not before: its walk begins later.
+  expect(walk).toMatch(/fill="freeze"/)
+  expect(walk).toMatch(/begin="0\.[0-9]+s"/)
   await ui.unmount()
 })
