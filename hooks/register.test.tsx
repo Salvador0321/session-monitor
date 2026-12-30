@@ -20,11 +20,15 @@ const text = (o: unknown) => ({ content: [{ type: 'text', text: JSON.stringify(o
 // The engine beneath the mod, with the desktop app's MCP answering or not.
 let timers: any[] = []
 let clockNow = 0
+let resetWobble = 0
+let planCalls = 0
 function engine(
   on: any,
-  opts: { mcpWorks: boolean; shared?: unknown; rateLimits?: unknown[]; live?: { usd: number; five: number; ctx: number }; toasts?: string[]; agents?: unknown[] },
+  opts: { mcpWorks: boolean; shared?: unknown; rateLimits?: unknown[]; live?: { usd: number; five: number; ctx: number }; toasts?: string[]; agents?: unknown[]; files?: Record<string, string>; old?: string[]; hold?: Promise<void> },
 ) {
-  const files: Record<string, string> = {}
+  const files: Record<string, string> = opts.files ?? {}
+  resetWobble = 0
+  planCalls = 0
   const live = opts.live ?? { usd: 2.05, five: 75, ctx: 13 }
   on('ui.toast', (_: unknown, e: { text: string }) => {
     opts.toasts?.push(e.text)
@@ -35,7 +39,7 @@ function engine(
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'test-session' }))
-  on('prompt.submit', (_: unknown, e: { text: string }) => ({ text: e.text }))
+  on('turn.start', (_: unknown, e: { turnId: string }) => ({ turnId: e.turnId }))
   on('turn.complete', (_: unknown, e: { answer: string }) => ({ text: e.answer }))
   on('ui.render', { component: 'TurnDuration', plugin: '*' }, ($: any, e: any) => {
     const { Text } = $.ui.resolve(e)
@@ -44,9 +48,11 @@ function engine(
   clockNow = NOW
   on('clock.now', () => ({ value: clockNow }))
   on('clock.every', () => ({ value: undefined }))
-  // The swap timer: kept so a test can fire it.
-  on('clock.after', (_: unknown, e: any) => {
+  // A timer fires as soon as it is set, but for the 3 seconds before Claude gets up,
+  // which a test can hold.
+  on('clock.after', async (_: unknown, e: any) => {
     timers.push(e)
+    if (e.ms === 3000 && opts.hold) await opts.hold
     return { value: undefined }
   })
   on('env.get', () => ({ value: 'C:\\Local' }))
@@ -57,6 +63,13 @@ function engine(
   on('fs.read', (_: unknown, e: { path: string }) => {
     const name = e.path.split(/[\\/]/).pop() ?? ''
     return { value: files[name] ?? 'null' }
+  })
+  on('fs.list', () => ({
+    value: Object.keys(files).map(name => ({ name, kind: 'file', size: 1, mtimeMs: opts.old?.includes(name) ? NOW - 20 * 86_400_000 : NOW, isLink: false })),
+  }))
+  on('fs.remove', (_: unknown, e: { path: string }) => {
+    delete files[e.path.split(/[\\/]/).pop() ?? '']
+    return { value: undefined }
   })
   on('session.usage', () => ({
     value: {
@@ -73,6 +86,7 @@ function engine(
     ] as never,
   }))
   on('mcp.call', () => {
+    planCalls += 1
     if (!opts.mcpWorks) {
       return {
         value: {
@@ -87,7 +101,7 @@ function engine(
           status: 'ok',
           plan: 'Pro',
           windows: [
-            { label: '5-hour limit', percentUsed: live.five, resetsAt: '2026-11-25T08:30:00Z' },
+            { label: '5-hour limit', percentUsed: live.five, resetsAt: new Date(Date.parse('2026-11-25T08:30:00Z') + resetWobble).toISOString() },
             { label: 'Weekly · all models', percentUsed: 2, resetsAt: '2026-11-26T04:00:00Z' },
           ],
         },
@@ -95,6 +109,24 @@ function engine(
     }
   })
   return files
+}
+
+const done = (extra: object = {}) => ({ turnId: 't', answer: 'ok', durationMs: 1000, isAborted: false, reason: 'answer', ...extra }) as never
+const settle = () => new Promise(r => (globalThis as any).setTimeout(r, 30))
+// The office on show: of the two frames, the one not hidden.
+async function office($: any): Promise<{ svg: string; alt: string }> {
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const frames = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props).filter((p: any) => p.source.includes('休憩中'))
+  const isB = ((await ui.find({ type: 'Box', key: 'office-b' })) as any)?.props?.display === 'flex'
+  await ui.unmount()
+  const p = frames[isB ? 1 : 0]
+  return { svg: p?.source ?? '', alt: p?.alt ?? '' }
+}
+async function spendLine($: any, durationMs: number): Promise<string | undefined> {
+  const line = await $.ui.mount({ plugin: 'session-monitor', component: 'TurnDuration', surface: 'desktop', props: { word: 'Baked', durationMs } })
+  const text = await find(line, /^\+\$/)
+  await line.unmount()
+  return text
 }
 
 const find = async (ui: any, re: RegExp) => (await ui.find({ type: 'Text', text: re }))?.text
@@ -175,15 +207,15 @@ test('a turn: its spend on the line under the reply, the cache warning kept quie
   const live = { usd: 2.0, five: 40, ctx: 10 }
   engine(on, { mcpWorks: true, live })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  for (const [usd, five, ctx] of [[2.25, 43, 14], [2.4, 44, 18]] as const) {
-    await $.prompt.submit({ text: 'go' } as never)
+  for (const [usd, five, ctx, durationMs] of [[2.25, 43, 14, 9000], [2.4, 44, 18, 1000]] as const) {
+    await $.turn.start({ text: 'go', turnId: 't' } as never)
     live.usd = usd
     live.five = five
     live.ctx = ctx
     await $.turn.complete({
       turnId: 't',
       answer: 'ok',
-      durationMs: 1000,
+      durationMs,
       isAborted: false,
       reason: 'answer',
       usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 10, ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 10, model: 'm' },
@@ -200,8 +232,6 @@ test('a turn: its spend on the line under the reply, the cache warning kept quie
   const far = await $.ui.mount({ plugin: 'session-monitor', component: 'TurnDuration', surface: 'desktop', props: { word: 'Baked', durationMs: 60000 } } as never)
   expect(await find(far, /5時間上限/)).toBeUndefined()
   await far.unmount()
-  return
-  await ui.unmount()
 })
 
 test('no band above the prompt', async ($, on) => {
@@ -233,13 +263,13 @@ test('the office: Claude and agents in their rooms, walking when they move', asy
   expect(svg).toContain('>Claude<')
   // As a plain image the desktop app shows its first frame only: the walks and strolls need the frame.
   expect((await ui.findAll({ type: 'Svg' })).some((f: any) => f.props?.isInteractive === true)).toBe(true)
-  expect(svg).toContain('>Explo…<')
+  expect(svg).toContain('>Explorer<')
   // Everyone wanders; nobody is walking between rooms yet.
   expect(svg).not.toMatch(/<animateMotion [^>]*fill="freeze"/)
   await ui.unmount()
 
   // The main session takes a turn: Claude walks from the waiting room to work.
-  await $.prompt.submit({ text: 'go' } as never)
+  await $.turn.start({ text: 'go', turnId: 't' } as never)
   const ui2 = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const svg2 = (await ui2.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').filter((src: string) => src.includes('問題対応中')).pop() ?? ''
   // Through the door between the break room and the work room.
@@ -260,18 +290,12 @@ test('approval: a permission prompt sends the dog to the approval room until the
   on('classic.PermissionRequest', () => ({}))
   on('classic.PostToolUse', () => ({}))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  const altOf = async () => {
-    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-    const alt = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.alt ?? '').filter((a: string) => a.includes('承認待ち')).pop() ?? ''
-    await ui.unmount()
-    return alt
-  }
   await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: { command: 'rm -rf build' } } as never)
-  await $.turn.complete({ turnId: 't', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' } as never)
-  expect(await altOf()).toContain('承認待ち 1匹')
+  await settle()
+  expect((await office($)).alt).toContain('承認待ち 1匹')
   await $.classic.PostToolUse({ tool_name: 'Bash', tool_input: {}, tool_response: {}, tool_use_id: 'tu1' } as never)
-  await $.turn.complete({ turnId: 't2', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' } as never)
-  expect(await altOf()).toContain('承認待ち 0匹')
+  await settle()
+  expect((await office($)).alt).toContain('承認待ち 0匹')
 })
 
 test('the break room: everyone sleeps on the cushion', async ($, on) => {
@@ -279,9 +303,9 @@ test('the break room: everyone sleeps on the cushion', async ($, on) => {
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const svg = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').filter((src: string) => src.includes('休憩中')).pop() ?? ''
-  // Claude lies at the cushion's first place (x 4+30, y 150+66+4), the finished agent at the second.
-  expect(svg).toContain('<g transform="translate(34 220)">')
-  expect(svg).toContain('<g transform="translate(91 220)">')
+  // Claude lies at the cushion's first place (x 4+30, y 150+64+4), the finished agent at the second.
+  expect(svg).toContain('<g transform="translate(34 218)">')
+  expect(svg).toContain('<g transform="translate(91 218)">')
   await ui.unmount()
 })
 
@@ -309,7 +333,7 @@ test('a finished agent walks to the break room; the others stay put', async ($, 
   const roundOfTwo = roundOf(before, 'Two')
   expect(roundOfTwo).toBeTruthy()
   agents[0].status = 'completed'
-  await $.prompt.submit({ text: 'go' } as never)
+  await $.turn.start({ text: 'go', turnId: 't' } as never)
   const after = await svgOf()
   // One walks off and lies down on arrival; Two keeps its spot, no walk.
   expect(after).toMatch(/<set attributeName="opacity" to="1" begin="[0-9.]+s" fill="freeze"\/>/)
@@ -374,7 +398,7 @@ test('the swap shows the new drawing and hides the old one', async ($, on) => {
   // The frame on show holds the newest drawing: Swapper asleep in the break room.
   // The office frames only (the line icons are drawings too).
   const frames = (await ui.findAll({ type: 'Svg' })).map((f: any) => f.props?.source ?? '').filter((s: string) => s.includes('休憩中'))
-  const newest = frames.filter((s: string) => s.includes('>Swapp…<') && s.includes('#dogS')).pop()
+  const newest = frames.filter((s: string) => s.includes('>Swapper<') && s.includes('#dogS')).pop()
   expect(newest).toBeTruthy()
   expect(frames.indexOf(newest!)).toBe(shown[0] === 'office-a' ? 0 : 1)
   await ui.unmount()
@@ -438,13 +462,134 @@ test('the break room has a place for six: a seventh waits, then walks over when 
   expect(after.slice(after.lastIndexOf('<animateMotion path="M', at), at)).toMatch(/fill="freeze"/)
 })
 
-test('a quick turn leaves Claude asleep; a long one gets it up for the work room', async ($, on) => {
-  engine(on, { mcpWorks: true })
+test('a quick turn leaves Claude asleep; one past three seconds gets it up', async ($, on) => {
+  let release: () => void = () => undefined
+  engine(on, { mcpWorks: true, agents: [], hold: new Promise<void>(r => (release = r)) })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.turn.complete({ turnId: 't0', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' } as never)
-  const timer = timers.filter(t => t.ms === 3000)
-  await $.prompt.submit({ text: 'go' } as never)
-  // The 3-second timer was set; in a test it fires at once, as a long turn would after 3s.
-  expect(timers.some(t => t.ms === 3000)).toBe(true)
-  expect(timer.length).toBeLessThan(timers.filter(t => t.ms === 3000).length)
+  await $.turn.start({ text: 'go', turnId: 't' } as never)
+  await settle()
+  expect((await office($)).alt).toContain('休憩中 1匹')
+  release()
+  await settle()
+  expect((await office($)).alt).toContain('作業中 1匹')
+})
+
+test('one window alerts once though its reset time wobbles by a fraction of a second', async ($, on) => {
+  const toasts: string[] = []
+  engine(on, { mcpWorks: true, toasts, live: { usd: 1, five: 91, ctx: 10 } })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  for (const ms of [-448, 172, 311]) {
+    resetWobble = ms
+    await $.turn.complete(done())
+  }
+  expect(toasts.filter(t => t.includes('5時間上限'))).toHaveLength(1)
+  // The next window is another matter.
+  resetWobble = 5 * 3600_000
+  await $.turn.complete(done())
+  expect(toasts.filter(t => t.includes('5時間上限'))).toHaveLength(2)
+})
+
+test('an agent ending its turn leaves the main turn as it was: Claude at work, its spend whole', async ($, on) => {
+  const live = { usd: 1, five: 40, ctx: 10 }
+  engine(on, { mcpWorks: true, live, agents: [] })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.turn.start({ text: 'go', turnId: 't' } as never)
+  await settle()
+  live.usd = 1.2
+  await $.turn.start({ text: 'sub', turnId: 's', agentId: 'a9' } as never)
+  await $.turn.complete(done({ turnId: 's', agentId: 'a9', durationMs: 5000 }))
+  await settle()
+  expect((await office($)).alt).toContain('作業中 1匹')
+  live.usd = 3
+  await $.turn.complete(done({ durationMs: 60_000 }))
+  expect(await spendLine($, 60_000)).toContain('+$2.00')
+  expect(await spendLine($, 5000)).toBeUndefined()
+})
+
+test('a wait on the person ends with the turn, and with the agent', async ($, on) => {
+  const agents: any[] = [{ id: 'q1', description: 'Q', label: 'x', type: 'x', status: 'running', tokenCount: 1 }]
+  engine(on, { mcpWorks: true, agents })
+  on('classic.PermissionRequest', () => ({}))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: {} } as never)
+  await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: {}, agent_id: 'q1' } as never)
+  await settle()
+  expect((await office($)).alt).toContain('承認待ち 2匹')
+  agents[0].status = 'completed'
+  await $.turn.complete(done({ isAborted: true, reason: 'aborted' }))
+  await settle()
+  expect((await office($)).alt).toContain('承認待ち 0匹')
+})
+
+test('two turns of one length: no figure rather than the wrong one', async ($, on) => {
+  const live = { usd: 0, five: 40, ctx: 10 }
+  engine(on, { mcpWorks: true, live, agents: [] })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  for (const [usd, durationMs] of [[5, 4000], [5.5, 4000], [6.5, 4100]] as const) {
+    await $.turn.start({ text: 'go', turnId: 't' } as never)
+    live.usd = usd
+    await $.turn.complete(done({ durationMs }))
+  }
+  expect(await spendLine($, 4000)).toBeUndefined()
+  // An exact length is a sure match though others are near.
+  expect(await spendLine($, 4100)).toContain('+$1.00')
+})
+
+test('the plan limits: a value shared within the minute is used, the app is not asked', async ($, on) => {
+  const windows = [{ label: '5時間上限', percentUsed: 40, resetsAt: '2026-11-25T07:00:00Z' }]
+  engine(on, { mcpWorks: true, shared: { at: NOW - 30_000, planName: 'Pro', windows, source: 'app' } })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await settle()
+  expect(planCalls).toBe(0)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await find(ui, /^40%$/)).toBeTruthy()
+  await ui.unmount()
+  // As a turn ends the app is asked, for that turn's own share.
+  await $.turn.complete(done())
+  expect(planCalls).toBe(1)
+})
+
+test('after a restart the last turn, the cache and the trend are read back; old records go', async ($, on) => {
+  const files: Record<string, string> = {
+    'diag-test-session.json': JSON.stringify({ lastTurn: { usd: 0.5, at: NOW }, cache: { at: NOW - 55 * 60_000, ttl: '1h' }, ctxHistory: [5, 9, 13] }),
+    'diag-long-gone.json': '{}',
+    'diag-recent.json': '{}',
+    'notes.json': '{}',
+  }
+  engine(on, { mcpWorks: true, files, old: ['diag-long-gone.json', 'diag-test-session.json', 'notes.json'] })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await settle()
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await find(ui, /キャッシュはあと5分/)).toBeTruthy()
+  await ui.press({ key: 'detail' })
+  expect(await find(ui, /記憶の増え方（直近3回）/)).toBeTruthy()
+  await ui.unmount()
+  expect(JSON.parse(files['diag-test-session.json']!).lastTurn.usd).toBe(0.5)
+  // Only old session records are cleared: not this session's, not a recent one, no other file.
+  expect(Object.keys(files).sort()).toEqual(['diag-recent.json', 'diag-test-session.json', 'notes.json', 'plan.json'])
+})
+
+test('the office: an agent held on its own command is at work, its task written under it', async ($, on) => {
+  const agents: any[] = [
+    { id: 'w1', description: 'Check the login form (short)', label: 'Reading auth.ts', type: 'x', status: 'waiting', tokenCount: 1 },
+    { id: 'w2', description: '画面録画の内容を最初から最後まで確認する', label: 'x', type: 'x', status: 'running', tokenCount: 1 },
+    { id: 'w3', description: 'Demo agent 1 (short)', label: 'x', type: 'x', status: 'completed', tokenCount: 1 },
+    { id: 'w4', description: 'Demo agent 2 (long)', label: 'x', type: 'x', status: 'completed', tokenCount: 1 },
+  ]
+  engine(on, { mcpWorks: true, agents })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await settle()
+  const { svg, alt } = await office($)
+  expect(alt).toContain('作業中 2匹')
+  expect(svg).toContain('>Check the</tspan>')
+  expect(svg).toContain('>login form (…</tspan>')
+  expect(svg).toContain('>画面録画の内容</tspan>')
+  expect(svg).toContain('<title>画面録画の内容を最初から最後まで確認する（作業中）</title>')
+  // Two sleepers alike at the front can still be told apart.
+  expect(svg).toContain('>Demo…ort)<')
+  expect(svg).toContain('>Demo…ong)<')
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'detail' })
+  expect(await find(ui, /Reading auth\.ts/)).toBeTruthy()
+  await ui.unmount()
 })

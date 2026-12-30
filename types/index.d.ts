@@ -1,6 +1,8 @@
 export type AgentRowData = {
   id: string
   name: string
+  // Its latest progress note, where it has one.
+  doing?: string
   status: string
   tokens: number
   usd?: number

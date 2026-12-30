@@ -1,6 +1,6 @@
-// The office: Claude and its agents as pixel dachshunds in four rooms (at
-// work, waiting on the person's approval, on a break, on a problem), wandering about each room and walking to
-// another as their state changes.
+// The office: Claude and its agents as pixel dachshunds in four rooms (at work, waiting on
+// the person's approval, on a break, on a problem), wandering about each room and walking
+// to another as their state changes.
 import type { OfficeMember } from '../types'
 
 export type Room = 'work' | 'approval' | 'rest' | 'trouble'
@@ -15,8 +15,6 @@ const ROOMS: { id: Room; label: string; x: number; y: number }[] = [
   { id: 'trouble', label: '問題対応中', x: 180, y: 150 },
 ]
 const ROOM_W = 176
-// How much wider the rooms are than the 112 the furniture was laid out in.
-const WIDE = ROOM_W - 112
 const PER_ROOM = 4
 // The inner walls, and a door in each between two neighbouring rooms.
 const WALL_X = 180
@@ -31,6 +29,7 @@ const DOORS: Door[] = [
 ]
 
 const GRAY = '#8b919c'
+const LABEL = '#a3a9b3'
 const STATUS_HEX: Record<string, string> = {
   running: '#3fb950',
   pending: '#58a6ff',
@@ -44,22 +43,21 @@ const STATUS_HEX: Record<string, string> = {
 const MAIN_HEX = '#d97757'
 
 export function roomOf(status: string): Room {
-  if (status === 'running' || status === 'pending') return 'work'
+  // `waiting`: held while a command or an agent of its own runs. Still at work.
+  if (status === 'running' || status === 'pending' || status === 'waiting') return 'work'
   if (status === 'failed') return 'trouble'
   if (status === 'approval') return 'approval'
   return 'rest'
 }
 
-// Four spots on the floor of each room, two by two; each dog strolls about its own,
-// never far enough to bump into its neighbour.
+// Four spots on the floor of each room, two by two; each dog strolls about its own.
 function slot(room: Room, i: number): { x: number; y: number } {
   const r = ROOMS.find(one => one.id === room)!
   return { x: r.x + 36 + (i % 2) * (ROOM_W - 72), y: r.y + 82 + Math.floor(i / 2) * 44 }
 }
 
-// The cushion across the break room, and its three places.
 // Two cushions across the break room, three places on each.
-const BED_YS = [66, 108]
+const BED_YS = [64, 110]
 const BED_SPOTS = 6
 function bedSpot(j: number): { x: number; y: number } {
   const r = ROOMS.find(one => one.id === 'rest')!
@@ -242,9 +240,38 @@ function esc(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
-function short(name: string): string {
-  const chars = Array.from(name)
-  return chars.length > 6 ? `${chars.slice(0, 5).join('')}…` : name
+// Widths in half-width columns: kana and kanji take two.
+const wide = (ch: string) => (ch.codePointAt(0)! > 0xff ? 2 : 1)
+const widthOf = (text: string) => Array.from(text).reduce((n, ch) => n + wide(ch), 0)
+
+// As many characters from the front (or the back) as fit in `max` columns.
+function take(text: string, max: number, fromEnd = false): string {
+  const chars = Array.from(text)
+  if (fromEnd) chars.reverse()
+  const out: string[] = []
+  let n = 0
+  for (const ch of chars) {
+    if ((n += wide(ch)) > max) break
+    out.push(ch)
+  }
+  return (fromEnd ? out.reverse() : out).join('')
+}
+
+// On a cushion there is one short line: the middle goes, as names tend to differ at the end.
+function shorten(text: string, max: number): string {
+  if (widthOf(text) <= max) return text
+  const head = take(text, Math.ceil((max - 2) / 2))
+  return `${head.trimEnd()}…${take(text, max - 2 - widthOf(head), true).trimStart()}`
+}
+
+// On the floor, two lines, broken at a space where there is one.
+function twoLines(text: string, max: number): string[] {
+  if (widthOf(text) <= max) return [text]
+  let head = take(text, max)
+  const space = head.lastIndexOf(' ')
+  if (space > head.length / 3 && text[head.length] !== ' ') head = head.slice(0, space)
+  const rest = text.slice(head.length).trim()
+  return [head.trimEnd(), widthOf(rest) <= max ? rest : `${take(rest, max - 2)}…`]
 }
 
 // A stable small number from an id, to set each dog's pace apart.
@@ -420,6 +447,16 @@ function facing(pts: Pt[], closed: boolean, timing: string): string {
   return `<animateTransform attributeName="transform" type="scale" calcMode="discrete" values="${values.join(';')}" keyTimes="${times.join(';')}" ${timing}/>`
 }
 
+// What it is working on, under the dog. Lying on a cushion the label sits below that, from
+// the moment it arrives.
+function labelOf(m: OfficeMember, resting: boolean, arrive?: string): string {
+  const lines = m.isMain ? ['Claude'] : resting ? [shorten(m.name, 11)] : twoLines(m.name, 14)
+  const y = resting && !arrive ? 27 : 15
+  const drop = resting && arrive ? `<set attributeName="y" to="27" begin="${arrive}" fill="freeze"/>` : ''
+  const body = lines.length === 1 ? esc(lines[0]!) : lines.map((l, i) => `<tspan x="0" dy="${i ? 9 : 0}">${esc(l)}</tspan>`).join('')
+  return `<text x="0" y="${y}" font-size="${m.isMain ? 10.5 : 8.5}" text-anchor="middle" fill="${LABEL}">${body}${drop}</text>`
+}
+
 // Animations begin at a time worked out from the clock (negative: already under way), so a
 // redraw carries on where the last one was instead of starting over.
 function figure(m: OfficeMember, now: number): string {
@@ -468,10 +505,12 @@ function figure(m: OfficeMember, now: number): string {
 
   return [
     place,
+    // Shown when the pointer rests on the dog: its task in full.
+    `<title>${esc(m.isMain ? 'Claude' : m.name)}（${ROOMS.find(one => one.id === m.room)!.label}）</title>`,
     shadow,
     `<g>${turn}${sprite}</g>`,
     above,
-    `<text x="0" y="${resting && !walk ? 22 : 16}" font-size="10.5" text-anchor="middle" fill="${GRAY}">${esc(m.isMain ? 'Claude' : short(m.name))}</text>`,
+    labelOf(m, resting, walk ? arrive : undefined),
     '</g>',
   ].join('')
 }

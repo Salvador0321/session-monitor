@@ -9,8 +9,15 @@ const PANE = 'session-monitor'
 const TITLE = 'セッションモニター'
 const MCP_SERVER = 'ccd_session_mgmt'
 const TICK_MS = 5000
-// Desktop-app MCP call (plan limits) every Nth tick.
-const MCP_EVERY = 3
+// Every Nth tick also looks at the plan limits and writes this session's record.
+const PLAN_EVERY = 3
+// The limits are the account's: a value any session read within this long serves them all,
+// so however many sessions are open the app is asked about once a minute.
+const PLAN_FRESH_MS = 60_000
+// After the app could not answer, how long before this session asks it again.
+const PLAN_RETRY_MS = 60_000
+// Session records older than this are cleared away when a session starts.
+const RECORD_KEEP_MS = 14 * 24 * 3600_000
 const HISTORY = 12
 const PLAN_ALERTS = [80, 90]
 const CONTEXT_ALERT = 85
@@ -35,13 +42,14 @@ let stopTimer: (() => void) | undefined
 let ticks = 0
 let lastMcp: Pick<Snapshot, 'planName' | 'planWindows' | 'planSource'> = { planWindows: [] }
 let mcpError: string | undefined
-// Kept by the turn hooks; a reload starts them over.
+let planRetryAt = 0
+// Kept by the turn hooks, and in the session's record, which a reload or restart reads back.
 let turnBase: { usd: number; fiveHour?: number } | undefined
 let lastTurn: TurnDelta | undefined
 let cache: CacheInfo | undefined
 let ctxHistory: number[] = []
 let contextAlerted = false
-// Whether the main session is mid-turn, and where each figure last stood.
+// Whether the main session is mid-turn.
 let mainBusy = false
 // Claude gets up for the work room only once a turn has gone on a while: a quick reply
 // (to an agent's report, say) leaves it asleep.
@@ -50,11 +58,13 @@ let mainUpTimer: { cancel: () => void } | undefined
 const MAIN_UP_MS = 3000
 // The main session's last turn ended in an API error or a refusal.
 let mainTrouble = false
-// Tool calls put to the person (an ask, a question), by call id: who waits on each.
 // Who is waiting on the person: 'main' or an agent's id. A permission prompt shown to
 // them, or a question or a plan put to them; over once the tool has run or been refused.
 const waiting = new Set<string>()
 const waitingOn = (who: string) => waiting.has(who)
+const ENDED = new Set(['completed', 'failed', 'killed'])
+// At work: running, about to, or held while a command or an agent of its own runs.
+const isWorking = (status: string) => status === 'running' || status === 'pending' || status === 'waiting'
 // Each dog's track: its room, spot, round and any walk under way.
 const officeTracks = new Map<string, Track>()
 // Each dog's spot in its room, kept while it stays there.
@@ -68,7 +78,7 @@ let officeAt = 0
 const STATUS_JA: Record<string, string> = {
   pending: '開始待ち',
   running: '作業中',
-  waiting: '待機中',
+  waiting: '裏で処理中',
   idle: '待機中',
   completed: '完了',
   failed: '失敗',
@@ -77,6 +87,10 @@ const STATUS_JA: Record<string, string> = {
 
 function errText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
+}
+
+function firstLine(text?: string): string {
+  return (text ?? '').split('\n')[0]!.trim().slice(0, 80)
 }
 
 async function mcpJson($: EngineInterface, tool: string, args: Record<string, unknown>) {
@@ -121,7 +135,19 @@ function jaLabel(label: string): string {
     .replace('all models', '全モデル')
 }
 
-async function refreshMcp($: EngineInterface) {
+// `maxAge`: how old a value another session shared may be and still serve; 0 asks the app.
+async function refreshPlan($: EngineInterface, maxAge: number) {
+  const now = await $.clock.now()
+  if (maxAge > 0) {
+    const shared = await readJson<SharedPlan>($, 'plan.json')
+    const age = shared ? now - shared.at : Infinity
+    if (shared?.source === 'app' && Array.isArray(shared.windows) && age >= 0 && age < maxAge) {
+      mcpError = undefined
+      lastMcp = { planName: shared.planName, planWindows: shared.windows, planSource: 'app' }
+      return
+    }
+    if (now < planRetryAt) return
+  }
   const next: typeof lastMcp = { planWindows: [] }
   mcpError = undefined
   try {
@@ -142,18 +168,14 @@ async function refreshMcp($: EngineInterface) {
         resetsAt: w.resetsAt,
       }))
       next.planSource = 'app'
-      await writeJson($, 'plan.json', {
-        at: await $.clock.now(),
-        planName: next.planName,
-        windows: next.planWindows,
-        source: 'app',
-      })
+      await writeJson($, 'plan.json', { at: now, planName: next.planName, windows: next.planWindows, source: 'app' })
     } else {
       mcpError = `status ${plan?.status ?? '不明'}${plan?.note ? `: ${plan.note}` : ''}`
     }
   } catch (err) {
     mcpError = errText(err)
   }
+  planRetryAt = mcpError ? now + PLAN_RETRY_MS : 0
   lastMcp = next
 }
 
@@ -173,10 +195,16 @@ function pace(w: PlanWindow, now: number): { elapsed: number; projected?: number
   return { elapsed, projected: elapsed >= 0.05 ? Math.round(w.percentUsed / elapsed) : undefined }
 }
 
+// A window's reset to the minute: each reading of it differs by a fraction of a second.
+function resetMinute(resetsAt?: string): string {
+  const t = resetsAt ? Date.parse(resetsAt) : NaN
+  return Number.isFinite(t) ? String(Math.round(t / 60_000)) : ''
+}
+
 // One toast per window, threshold and reset, across every session.
 async function alertPlan($: EngineInterface, windows: PlanWindow[]) {
   const due = windows.flatMap(w =>
-    PLAN_ALERTS.filter(t => w.percentUsed >= t).map(t => ({ w, t, key: `${w.label}|${w.resetsAt ?? ''}|${t}` })),
+    PLAN_ALERTS.filter(t => w.percentUsed >= t).map(t => ({ w, t, key: `${w.label}|${resetMinute(w.resetsAt)}|${t}` })),
   )
   if (due.length === 0) return
   const sent = (await readJson<string[]>($, 'alerts.json')) ?? []
@@ -187,10 +215,16 @@ async function alertPlan($: EngineInterface, windows: PlanWindow[]) {
   await writeJson($, 'alerts.json', [...sent, ...fresh.map(d => d.key)].slice(-50))
 }
 
-async function writeDiag($: EngineInterface, s: Snapshot) {
-  const id = await $.session.id().catch(() => 'unknown')
-  await writeJson($, `diag-${id}.json`, {
-    session: id,
+// This session's record: what to pick up again after a reload or restart, and what helps
+// when something looks wrong.
+type SessionRecord = { lastTurn?: TurnDelta | null; cache?: CacheInfo | null; ctxHistory?: number[] }
+
+async function recordName($: EngineInterface): Promise<string> {
+  return `diag-${await $.session.id().catch(() => 'unknown')}.json`
+}
+
+async function writeRecord($: EngineInterface, s: Snapshot) {
+  await writeJson($, await recordName($), {
     at: s.updatedAt,
     planSource: s.planSource ?? null,
     planWindows: s.planWindows.length,
@@ -198,14 +232,35 @@ async function writeDiag($: EngineInterface, s: Snapshot) {
     planNote: s.planNote ?? null,
     contextPercent: s.contextPercent ?? null,
     agents: s.agents.map(a => `${a.name}:${a.status}`),
-    lastTurn: s.lastTurn ?? null,
-    cache: s.cache ?? null,
-    ctxHistory: s.ctxHistory,
+    lastTurn: lastTurn ?? null,
+    cache: cache ?? null,
+    ctxHistory,
   })
 }
 
-async function refresh($: EngineInterface, withMcp: boolean): Promise<Snapshot> {
-  if (withMcp) await refreshMcp($)
+async function restoreRecord($: EngineInterface) {
+  const rec = await readJson<SessionRecord>($, await recordName($))
+  if (!rec) return
+  lastTurn ??= rec.lastTurn ?? undefined
+  cache ??= rec.cache ?? undefined
+  if (ctxHistory.length === 0 && Array.isArray(rec.ctxHistory)) ctxHistory = rec.ctxHistory.slice(-HISTORY)
+}
+
+async function clearOldRecords($: EngineInterface) {
+  const dir = await getDataDir($)
+  if (!dir) return
+  const now = await $.clock.now()
+  const own = await recordName($)
+  for (const f of await $.fs.list(dir)) {
+    if (f.kind !== 'file' || f.name === own || !/^diag-[\w-]+\.json$/.test(f.name)) continue
+    if (now - f.mtimeMs > RECORD_KEEP_MS) await $.fs.remove(`${dir}/${f.name}`).catch(() => undefined)
+  }
+}
+
+// `planMaxAge`: also look at the plan limits, taking a shared value up to that old (0: ask
+// the app now). Left out, only what this session itself knows is read again.
+async function refresh($: EngineInterface, planMaxAge?: number): Promise<Snapshot> {
+  if (planMaxAge !== undefined) await refreshPlan($, planMaxAge)
   const s: Snapshot = {
     updatedAt: await $.clock.now(),
     agents: [],
@@ -230,7 +285,9 @@ async function refresh($: EngineInterface, withMcp: boolean): Promise<Snapshot> 
         resetsAt: r.resetsAt,
       }))
       s.planSource = 'api'
-      if (withMcp) await writeJson($, 'plan.json', { at: s.updatedAt, windows: s.planWindows, source: 'api' })
+      // Shared only as a turn ends, while the figures are this minute's: an idle session's
+      // are from its last reply, however long ago.
+      if (planMaxAge === 0) await writeJson($, 'plan.json', { at: s.updatedAt, windows: s.planWindows, source: 'api' })
     }
   } catch (err) {
     s.agentsNote = `使用量を取得できません: ${errText(err)}`
@@ -254,7 +311,9 @@ async function refresh($: EngineInterface, withMcp: boolean): Promise<Snapshot> 
       .map(
         (a): AgentRowData => ({
           id: a.id,
-          name: a.name ?? a.label.split('\n')[0]?.slice(0, 40) ?? a.type,
+          // What it was asked to do, in the few words it was given; else its name.
+          name: a.description || a.name || firstLine(a.label) || a.type,
+          doing: firstLine(a.label),
           status: a.status,
           tokens: a.tokenCount,
           usd: a.cost?.usd,
@@ -266,7 +325,7 @@ async function refresh($: EngineInterface, withMcp: boolean): Promise<Snapshot> 
   }
   const people = [
     { id: 'main', name: 'Claude', status: waitingOn('main') ? 'approval' : mainUp ? 'running' : mainTrouble ? 'failed' : 'idle', isMain: true },
-    ...[...s.agents].reverse().map(a => ({ id: a.id, name: a.name, status: waitingOn(a.id) ? 'approval' : a.status })),
+    ...[...s.agents].reverse().map(a => ({ id: a.id, name: a.name, status: waitingOn(a.id) && !ENDED.has(a.status) ? 'approval' : a.status })),
   ]
   // Once the first drawing is up, a new one shows after the swap delay: walks set off then.
   s.office = layoutOffice(people, officeTracks, s.updatedAt, officeSeats, officeSlots.a ? OFFICE_SWAP_MS : 0)
@@ -290,9 +349,9 @@ async function refresh($: EngineInterface, withMcp: boolean): Promise<Snapshot> 
     }
   }
   await update($, snap, () => s)
-  if (withMcp) {
+  if (planMaxAge !== undefined) {
     await alertPlan($, s.planWindows)
-    await writeDiag($, s)
+    await writeRecord($, s)
   }
   if ((s.contextPercent ?? 0) >= CONTEXT_ALERT && !contextAlerted) {
     contextAlerted = true
@@ -383,11 +442,11 @@ const STATUS_ICON: Record<string, string> = {
 function startWait($: EngineInterface, who: string) {
   if (waiting.has(who)) return
   waiting.add(who)
-  void refresh($, false).catch(() => undefined)
+  void refresh($).catch(() => undefined)
 }
 
 function endWait($: EngineInterface, who: string) {
-  if (waiting.delete(who)) void refresh($, false).catch(() => undefined)
+  if (waiting.delete(who)) void refresh($).catch(() => undefined)
 }
 
 export const register: Register = on => {
@@ -399,10 +458,12 @@ export const register: Register = on => {
     void $.ui.open({ id: PANE, title: TITLE })
     stopTimer?.()
     ticks = 0
-    void refresh($, true).catch(() => undefined)
+    await restoreRecord($)
+    void refresh($, PLAN_FRESH_MS).catch(() => undefined)
+    void clearOldRecords($).catch(() => undefined)
     const t = $.clock.every(TICK_MS, () => {
       ticks += 1
-      void refresh($, ticks % MCP_EVERY === 0).catch(() => undefined)
+      void refresh($, ticks % PLAN_EVERY === 0 ? PLAN_FRESH_MS : undefined).catch(() => undefined)
     })
     stopTimer = () => t.cancel()
 
@@ -410,15 +471,14 @@ export const register: Register = on => {
   })
 
   on('session.measure', async ($, e, next) => {
-    void refresh($, false).catch(() => undefined)
+    void refresh($).catch(() => undefined)
     return next(e)
   })
 
-  // A turn's baseline, taken as the person sends it.
-  on('prompt.submit', async ($, e, next) => {
-    const s = await read($, snap)
-    const usd = (await $.session.usage().catch(() => undefined))?.cost?.usd ?? s?.usd ?? 0
-    turnBase = { usd, fiveHour: fiveHourOf(s) }
+  // A turn's baseline, as it starts. Agents' turns start and end here too: those are not
+  // the main session's, whose spend, cache and dog are what these hooks follow.
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId !== undefined) return next(e)
     mainBusy = true
     mainTrouble = false
     waiting.delete('main')
@@ -426,17 +486,26 @@ export const register: Register = on => {
     mainUpTimer = $.clock.after(MAIN_UP_MS, () => {
       if (!mainBusy) return
       mainUp = true
-      void refresh($, false).catch(() => undefined)
+      void refresh($).catch(() => undefined)
     })
-    void refresh($, false).catch(() => undefined)
+    const s = await read($, snap)
+    const usd = (await $.session.usage().catch(() => undefined))?.cost?.usd ?? s?.usd ?? 0
+    turnBase = { usd, fiveHour: fiveHourOf(s) }
+    void refresh($).catch(() => undefined)
     return next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
     const r = await next(e)
+    if (e.agentId !== undefined) {
+      endWait($, e.agentId)
+      return r
+    }
     mainBusy = false
     mainUp = false
     mainUpTimer?.cancel()
+    // Stopped at a prompt, the turn is over and so is the wait.
+    waiting.delete('main')
     mainTrouble = e.reason === 'error' || e.reason === 'refusal'
     const now = await $.clock.now()
     const u = e.usage
@@ -445,7 +514,7 @@ export const register: Register = on => {
       const ttl = (u.ephemeral_1h_input_tokens ?? 0) > 0 ? '1h' : (u.ephemeral_5m_input_tokens ?? 0) > 0 ? '5m' : cache?.ttl ?? '1h'
       cache = { at: now, ttl }
     }
-    const s = await refresh($, true)
+    const s = await refresh($, 0)
     if (turnBase) {
       const five = fiveHourOf(s)
       lastTurn = {
@@ -458,11 +527,10 @@ export const register: Register = on => {
       await update($, turns, list => [...list, rec].slice(-100))
     }
     if (s.contextPercent !== undefined) ctxHistory = [...ctxHistory, s.contextPercent].slice(-HISTORY)
-    await refresh($, false)
+    await writeRecord($, await refresh($))
     return r
   })
 
-  // Waiting on the person: a call the rules put to them, or a question asked.
   // Waiting on the person. Only events that do not wrap a tool's run are used for
   // permissions (a hook on every tool call would stop commands moving to the background).
   on('classic.PermissionRequest', ($, e, next) => {
@@ -503,7 +571,7 @@ export const register: Register = on => {
 
   on('command.run', { command: 'session-monitor' }, async $ => {
     await $.ui.open({ id: PANE, title: TITLE })
-    void refresh($, true).catch(() => undefined)
+    void refresh($, 0).catch(() => undefined)
     return { text: 'セッションモニターを開きました。' }
   })
 
@@ -512,10 +580,11 @@ export const register: Register = on => {
     const drawn = await next(e)
     if (e.props.isExpanded) return drawn
     const list = await read($, turns)
-    const best = list.reduce<TurnRecord | undefined>((found, t) => {
-      const gap = Math.abs(t.durationMs - e.props.durationMs)
-      return gap <= 1500 && (!found || gap <= Math.abs(found.durationMs - e.props.durationMs)) ? t : found
-    }, undefined)
+    // The line carries its turn's length and nothing else to tell it by: the turn of exactly
+    // that length, or the only one near it. Where several could be meant, none is shown.
+    const exact = list.filter(t => t.durationMs === e.props.durationMs)
+    const near = exact.length > 0 ? exact : list.filter(t => Math.abs(t.durationMs - e.props.durationMs) <= 1500)
+    const best = near.length === 1 ? near[0] : undefined
     if (!best) return drawn
     const { Box, Text } = $.ui.resolve(e)
     return (
@@ -607,7 +676,7 @@ export const register: Register = on => {
     const week = s.planWindows.find(w => w.label.includes('週間'))
     const fivePace = five ? pace(five, s.updatedAt) : undefined
     const weekPace = week ? pace(week, s.updatedAt) : undefined
-    const working = s.agents.filter(a => a.status === 'running' || a.status === 'pending').length
+    const working = s.agents.filter(a => isWorking(a.status)).length
     const left = cacheLeft(s.cache, s.updatedAt)
 
     if (e.props.placement === 'widget') {
@@ -766,6 +835,11 @@ export const register: Register = on => {
                     {a.name}
                   </Text>
                 </Box>
+                {a.doing && a.doing !== a.name && !ENDED.has(a.status) ? (
+                  <Text size="footnote" wrap="truncate-end">
+                    {a.doing}
+                  </Text>
+                ) : null}
                 <Text size="footnote" color="subtle" tabular>
                   {fmtTokens(a.tokens)} トークン{a.usd !== undefined ? ` · ${fmtUsd(a.usd)}` : ''}
                 </Text>
